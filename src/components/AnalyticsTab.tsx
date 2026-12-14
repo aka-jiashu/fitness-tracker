@@ -321,80 +321,78 @@ export const AnalyticsTab: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="max-w-4xl mx-auto space-y-4">
       {statusMessage && (
-        <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-4 py-2.5 text-xs font-bold text-emerald-300">
+        <div className="rounded-2xl bg-emerald-500/12 border border-emerald-500/30 px-4 py-2.5 text-xs font-semibold text-emerald-300">
           {statusMessage}
         </div>
       )}
 
       {/* Top 3 Summary KPIs */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-          <div className="text-[11px] text-slate-400">累计打卡</div>
-          <div className="text-xl font-extrabold text-white mt-0.5">
-            {totalWorkouts}{' '}
-            <span className="text-xs font-normal text-slate-400">场</span>
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5">
+          <div className="text-[11px] font-medium text-slate-500">累计打卡</div>
+          <div className="text-[20px] font-bold tabular-nums text-white mt-0.5 leading-tight">
+            {totalWorkouts}
+            <span className="text-[11px] font-normal text-slate-500 ml-1">场</span>
           </div>
         </div>
-        <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-          <div className="text-[11px] text-slate-400">累计总容量</div>
-          <div className="text-xl font-extrabold text-emerald-400 mt-0.5">
-            {totalVolumeTons}{' '}
-            <span className="text-xs font-normal text-slate-400">吨</span>
+        <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5">
+          <div className="text-[11px] font-medium text-slate-500">累计容量</div>
+          <div className="text-[20px] font-bold tabular-nums text-emerald-400 mt-0.5 leading-tight">
+            {totalVolumeTons}
+            <span className="text-[11px] font-normal text-slate-500 ml-1">吨</span>
           </div>
         </div>
-        <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-          <div className="text-[11px] text-slate-400">最新体重</div>
-          <div className="text-xl font-extrabold text-white mt-0.5">
-            {latestMetric?.weightKg ?? '--'}{' '}
-            <span className="text-xs font-normal text-slate-400">
+        <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5">
+          <div className="text-[11px] font-medium text-slate-500">最新体重</div>
+          <div className="text-[20px] font-bold tabular-nums text-white mt-0.5 leading-tight truncate">
+            {latestMetric?.weightKg ?? '--'}
+            <span className="text-[11px] font-normal text-slate-500 ml-0.5">
               kg
-              {latestMetric?.bodyFatRate
-                ? ` · ${latestMetric.bodyFatRate}%`
-                : ''}
+              {latestMetric?.bodyFatRate ? `·${latestMetric.bodyFatRate}%` : ''}
             </span>
           </div>
         </div>
       </div>
 
       {/* Dual-Mode Trend Chart + Quick Weight Entry */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3.5">
+      <div className="rounded-[22px] bg-[#0d111a] border border-white/[0.06] p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-white">
+          <div className="min-w-0">
+            <h2 className="text-[14px] font-bold text-white truncate">
               {chartMode === 'volume'
-                ? '分部位训练容量趋势 (kg)'
-                : '身体体重变化走势 (kg)'}
+                ? '分部位容量趋势 (kg)'
+                : '体重变化走势 (kg)'}
             </h2>
             {chartMode === 'volume' && (
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                同部位跨场次自动连续连线 · 点击图例可筛选部位
+              <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                跨场次连续连线 · 点击图例筛选
               </p>
             )}
           </div>
-          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+          <div className="flex items-center gap-0.5 bg-white/[0.04] p-0.5 rounded-full border border-white/[0.06] shrink-0">
             <button
               type="button"
               onClick={() => setChartMode('volume')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                 chartMode === 'volume'
                   ? 'bg-emerald-500 text-slate-950'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              训练容量
+              容量
             </button>
             <button
               type="button"
               onClick={() => setChartMode('weight')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                 chartMode === 'weight'
                   ? 'bg-emerald-500 text-slate-950'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              体重走势
+              体重
             </button>
           </div>
         </div>
@@ -410,14 +408,14 @@ export const AnalyticsTab: React.FC = () => {
                   type="button"
                   onClick={() => toggleMuscleSeries(series.key)}
                   aria-pressed={active}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1.5 border transition cursor-pointer ${
                     active
-                      ? 'bg-slate-950/90 border-slate-700 text-slate-100'
-                      : 'bg-slate-950/30 border-slate-800/60 text-slate-500 opacity-55'
+                      ? 'bg-white/[0.06] border-white/[0.12] text-slate-100'
+                      : 'bg-transparent border-white/[0.05] text-slate-500 opacity-50'
                   }`}
                 >
                   <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    className="w-2 h-2 rounded-full shrink-0"
                     style={{
                       backgroundColor: active ? series.color : '#475569',
                     }}
@@ -438,7 +436,7 @@ export const AnalyticsTab: React.FC = () => {
                     arms: true,
                   })
                 }
-                className="px-2 py-1 rounded-lg text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                className="px-2 py-1 rounded-full text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
               >
                 全显
               </button>
@@ -452,7 +450,7 @@ export const AnalyticsTab: React.FC = () => {
               <LineChart data={volumeChartData}>
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke="#1e293b"
+                  stroke="rgba(255,255,255,0.06)"
                   vertical={false}
                 />
                 <XAxis
@@ -487,12 +485,12 @@ export const AnalyticsTab: React.FC = () => {
                     );
 
                     return (
-                      <div className="rounded-xl bg-slate-950/95 border border-slate-700 px-3 py-2.5 shadow-xl text-xs space-y-1.5">
-                        <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-1">
+                      <div className="rounded-2xl bg-[#0d111a]/95 backdrop-blur-xl border border-white/[0.12] px-3 py-2.5 shadow-2xl text-xs space-y-1.5">
+                        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-1">
                           <span className="font-bold text-white">
                             {point.sessionName}
                           </span>
-                          <span className="font-mono text-[11px] text-slate-400">
+                          <span className="tabular-nums text-[11px] text-slate-400">
                             {point.fullDate}
                           </span>
                         </div>
@@ -510,7 +508,7 @@ export const AnalyticsTab: React.FC = () => {
                                   />
                                   {item.label}
                                 </span>
-                                <span className="font-mono font-bold text-white">
+                                <span className="tabular-nums font-bold text-white">
                                   {point[item.key]} kg
                                 </span>
                               </div>
@@ -521,9 +519,9 @@ export const AnalyticsTab: React.FC = () => {
                             本场主要为已隐藏部位训练
                           </div>
                         )}
-                        <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between gap-4 text-[11px] text-slate-400">
+                        <div className="pt-1 border-t border-white/[0.08] flex items-center justify-between gap-4 text-[11px] text-slate-400">
                           <span>当场总容量</span>
-                          <span className="font-mono font-bold text-slate-200">
+                          <span className="tabular-nums font-bold text-slate-200">
                             {point.totalVolumeKg} kg
                           </span>
                         </div>
@@ -539,13 +537,13 @@ export const AnalyticsTab: React.FC = () => {
                       dataKey={series.key}
                       name={series.label}
                       stroke={series.color}
-                      strokeWidth={2.5}
+                      strokeWidth={2.25}
                       connectNulls={true}
                       dot={{ r: 3, fill: series.color, strokeWidth: 0 }}
                       activeDot={{
                         r: 5,
                         fill: series.color,
-                        stroke: '#0f172a',
+                        stroke: '#0d111a',
                         strokeWidth: 2,
                       }}
                     />
@@ -562,7 +560,7 @@ export const AnalyticsTab: React.FC = () => {
                 </defs>
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke="#1e293b"
+                  stroke="rgba(255,255,255,0.06)"
                   vertical={false}
                 />
                 <XAxis
@@ -582,9 +580,9 @@ export const AnalyticsTab: React.FC = () => {
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '0.75rem',
+                    backgroundColor: '#0d111a',
+                    borderColor: 'rgba(255,255,255,0.12)',
+                    borderRadius: '1rem',
                     fontSize: '12px',
                   }}
                 />
@@ -593,7 +591,7 @@ export const AnalyticsTab: React.FC = () => {
                   dataKey="value"
                   name="体重 (kg)"
                   stroke="#10b981"
-                  strokeWidth={2}
+                  strokeWidth={2.25}
                   fill="url(#trendGrad)"
                 />
               </AreaChart>
@@ -604,35 +602,37 @@ export const AnalyticsTab: React.FC = () => {
         {/* Inline Quick Body Weight Entry */}
         <form
           onSubmit={handleAddBodyMetric}
-          className="pt-3 border-t border-slate-800/80 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5"
+          className="pt-3 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
         >
           <div className="flex items-center gap-2">
             <Scale className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="text-xs font-bold text-slate-300">
+            <span className="text-xs font-semibold text-slate-300">
               记录今日体重
             </span>
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-[1fr_1fr_auto] sm:flex items-center gap-2 w-full sm:w-auto">
             <input
               type="number"
+              inputMode="decimal"
               step="0.1"
               required
               value={weightInput}
               onChange={(e) => setWeightInput(e.target.value)}
-              placeholder="体重 (kg)"
-              className="w-28 rounded-xl bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+              placeholder="体重 kg"
+              className="w-full sm:w-28 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 text-xs tabular-nums text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
             />
             <input
               type="number"
+              inputMode="decimal"
               step="0.1"
               value={bodyFatInput}
               onChange={(e) => setBodyFatInput(e.target.value)}
-              placeholder="体脂 % (选填)"
-              className="w-28 rounded-xl bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+              placeholder="体脂 % 选填"
+              className="w-full sm:w-28 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 text-xs tabular-nums text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
             />
             <button
               type="submit"
-              className="touch-target px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1 shrink-0 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs flex items-center justify-center gap-1 shrink-0 transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>记录</span>
@@ -644,14 +644,14 @@ export const AnalyticsTab: React.FC = () => {
       {/* Workout History List */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             历史训练日志 ({sessions.length} 场)
           </h2>
           {sessions.length === 0 && (
             <button
               type="button"
               onClick={handleImportSampleData}
-              className="text-xs font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
             >
               + 导入 39 场示例数据
             </button>
@@ -659,14 +659,14 @@ export const AnalyticsTab: React.FC = () => {
         </div>
 
         {sessions.length === 0 && (
-          <div className="rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 p-6 text-center space-y-3">
-            <p className="text-xs text-slate-400">
+          <div className="rounded-[22px] bg-[#0d111a] border border-dashed border-white/[0.1] p-6 text-center space-y-3">
+            <p className="text-xs text-slate-400 leading-relaxed">
               当前暂无训练记录。您可以直接去「训练」或「计划」页开始打卡，或一键导入完整的 39 场示例锻炼记录查看容量趋势与历史数据。
             </p>
             <button
               type="button"
               onClick={handleImportSampleData}
-              className="touch-target px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-extrabold text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+              className="touch-target px-4 py-2 rounded-full bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-bold text-emerald-300 inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <Database className="w-3.5 h-3.5" />
               <span>一键导入示例数据 (39 场记录)</span>
@@ -690,7 +690,7 @@ export const AnalyticsTab: React.FC = () => {
           return (
             <div
               key={session.id}
-              className="rounded-2xl bg-slate-900/85 border border-slate-800 p-4"
+              className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -699,31 +699,31 @@ export const AnalyticsTab: React.FC = () => {
                   onClick={() =>
                     setExpandedSessionId(isExpanded ? null : session.id)
                   }
-                  className="flex-1 text-left flex items-center justify-between gap-2 cursor-pointer"
+                  className="flex-1 text-left flex items-center justify-between gap-2 cursor-pointer min-w-0"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-white">
+                      <span className="text-[14px] font-bold text-white truncate">
                         {session.name}
                       </span>
-                      <span className="text-[11px] text-slate-400 font-mono flex items-center gap-1">
+                      <span className="text-[11px] text-slate-500 tabular-nums flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
                         {dateStr}
                       </span>
                       {prCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold flex items-center gap-0.5">
-                          <Trophy className="w-3 h-3" /> {prCount} PR
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-bold flex items-center gap-0.5">
+                          <Trophy className="w-2.5 h-2.5" /> {prCount} PR
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-slate-400 mt-0.5 font-mono">
+                    <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
                       用时 {formatDuration(session.durationSeconds)} · 完成{' '}
                       {completedSets.length} 组 · 总量 {session.totalVolumeKg}{' '}
                       kg
                     </div>
                   </div>
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
                       isExpanded ? 'rotate-180 text-emerald-400' : ''
                     }`}
                   />
@@ -732,15 +732,15 @@ export const AnalyticsTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleDeleteSession(session.id, session.name)}
-                  className="p-2 text-slate-500 hover:text-rose-400 cursor-pointer"
+                  className="w-8 h-8 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition cursor-pointer"
                   title="删除记录"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {session.feelingNotes && (
-                <p className="text-xs text-emerald-300/90 mt-2 bg-emerald-950/25 border border-emerald-500/20 rounded-xl px-3 py-1.5">
+                <p className="text-xs text-emerald-300/90 mt-2 bg-emerald-500/[0.07] border border-emerald-500/15 rounded-xl px-3 py-1.5">
                   “{session.feelingNotes}”
                 </p>
               )}
@@ -748,7 +748,7 @@ export const AnalyticsTab: React.FC = () => {
               <div
                 className={`expandable-panel ${
                   isExpanded
-                    ? 'is-expanded mt-3 pt-3 border-t border-slate-800/80'
+                    ? 'is-expanded mt-3 pt-3 border-t border-white/[0.06]'
                     : ''
                 }`}
                 hidden={!isExpanded}
@@ -770,16 +770,16 @@ export const AnalyticsTab: React.FC = () => {
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-200">
+                          <span className="font-semibold text-slate-200">
                             {exerciseMap.get(exId) || exId}
                           </span>
                           {exNote && (
-                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">
+                            <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-white/[0.06] text-amber-300">
                               {exNote}
                             </span>
                           )}
                         </div>
-                        <span className="font-mono text-slate-300">
+                        <span className="tabular-nums text-slate-400">
                           {summarizeSetsReadable(exSets)}
                         </span>
                       </div>
@@ -793,28 +793,28 @@ export const AnalyticsTab: React.FC = () => {
       </div>
 
       {/* Data Backup & Restore Footer */}
-      <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-xs font-bold text-white">本地离线数据备份</h3>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-500 mt-0.5">
             数据保存在浏览器 IndexedDB 中，可随时导出 JSON 备份。
           </p>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2">
+        <div className="flex items-center flex-wrap gap-1.5">
           <button
             type="button"
             onClick={handleImportSampleData}
-            className="touch-target px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-bold text-emerald-300 flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/25 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 transition cursor-pointer"
             title="导入内置的 39 场最新修正锻炼记录"
           >
             <Database className="w-3.5 h-3.5 text-emerald-400" />
-            <span>导入示例数据</span>
+            <span>导入示例</span>
           </button>
           <button
             type="button"
             onClick={handleExportBackup}
-            className="touch-target px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400" />
             <span>导出</span>
@@ -822,7 +822,7 @@ export const AnalyticsTab: React.FC = () => {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="touch-target px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-cyan-400" />
             <span>导入 JSON</span>
@@ -837,7 +837,7 @@ export const AnalyticsTab: React.FC = () => {
           <button
             type="button"
             onClick={handleResetAll}
-            className="touch-target px-3 py-2 rounded-xl bg-slate-800/70 hover:bg-rose-950/50 text-xs font-bold text-slate-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-xs font-medium text-slate-400 hover:text-rose-300 flex items-center gap-1 transition cursor-pointer"
             title="清空训练记录与体重数据，仅保留初始训练计划"
           >
             <RotateCcw className="w-3.5 h-3.5" />

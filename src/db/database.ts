@@ -15,7 +15,7 @@ import {
   SAMPLE_WORKOUT_SESSIONS,
   SAMPLE_WORKOUT_SETS,
 } from './seedData';
-import { convertWeight, estimate1RMKg } from '../utils/fitnessUtils';
+import { convertWeight, estimate1RMKg, toKg } from '../utils/fitnessUtils';
 
 export class FitnessDatabase extends Dexie {
   exercises!: Table<Exercise, string>;
@@ -173,6 +173,38 @@ export async function getLastPerformanceForExercise(
     sets: latestSets,
     lastNote: latestSession.exerciseNotes?.[exerciseId],
   };
+}
+
+/**
+ * 查询某个动作的历史最高重量 PR（按 kg 折算比较，同重量取次数更多者）
+ */
+export async function getExercisePR(
+  exerciseId: string
+): Promise<{ weight: number; unit: WeightUnit; reps: number } | null> {
+  const sets = await db.workoutSets
+    .where('exerciseId')
+    .equals(exerciseId)
+    .filter((s) => s.isCompleted && !s.isSkipped && s.weight > 0)
+    .toArray();
+
+  if (sets.length === 0) return null;
+
+  let best = sets[0];
+  let bestKg = toKg(best.weight, best.unit);
+
+  for (let i = 1; i < sets.length; i++) {
+    const cur = sets[i];
+    const curKg = toKg(cur.weight, cur.unit);
+    if (
+      curKg > bestKg + 0.001 ||
+      (Math.abs(curKg - bestKg) < 0.001 && cur.reps > best.reps)
+    ) {
+      best = cur;
+      bestKg = curKg;
+    }
+  }
+
+  return { weight: best.weight, unit: best.unit, reps: best.reps };
 }
 
 /**

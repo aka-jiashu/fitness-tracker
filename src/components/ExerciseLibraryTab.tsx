@@ -81,37 +81,40 @@ export const ExerciseLibraryTab: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-4">
-      {/* Search & Filter Header */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-extrabold text-white">动作库</h1>
-            <p className="text-xs text-slate-400">
-              共 {exercises.length} 个动作 · 点击卡片展开动作要领
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => createDialogRef.current?.showModal()}
-            className="touch-target px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>新增动作</span>
-          </button>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 px-1">
+        <div>
+          <h1 className="text-[20px] font-bold tracking-tight text-white">
+            动作库
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+            共 {exercises.length} 个动作 · 点击卡片展开要领
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => createDialogRef.current?.showModal()}
+          className="h-9 px-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs flex items-center gap-1 shrink-0 shadow-sm shadow-emerald-500/20 transition cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>新增动作</span>
+        </button>
+      </div>
 
+      {/* Search & Muscle Filter */}
+      <div className="space-y-2.5">
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="搜索动作名称（如：卧推、深蹲、下拉）..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-500"
+            className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#0d111a] border border-white/[0.07] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
           />
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {(
             ['all', 'chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'cardio'] as const
           ).map((m) => (
@@ -119,13 +122,13 @@ export const ExerciseLibraryTab: React.FC = () => {
               key={m}
               type="button"
               onClick={() => setMuscleFilter(m)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
                 muscleFilter === m
                   ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  : 'bg-[#0d111a] border border-white/[0.06] text-slate-300 hover:bg-white/[0.06]'
               }`}
             >
-              {m === 'all' ? '全部肌群' : MUSCLE_LABELS[m]}
+              {m === 'all' ? '全部' : MUSCLE_LABELS[m]}
             </button>
           ))}
         </div>
@@ -138,40 +141,42 @@ export const ExerciseLibraryTab: React.FC = () => {
           return (
             <div
               key={ex.id}
-              className="rounded-2xl bg-slate-900/80 border border-slate-800/90 p-3.5 flex flex-col justify-between"
+              className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5 flex flex-col justify-between"
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => setExpandedId(isExpanded ? null : ex.id)}
-                  className="text-left flex-1 flex items-center justify-between gap-2 cursor-pointer"
+                  className="text-left flex-1 flex items-center justify-between gap-2 cursor-pointer min-w-0"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-bold text-white">{ex.name}</span>
+                      <span className="text-[14px] font-bold text-white truncate">
+                        {ex.name}
+                      </span>
                       {ex.isCustom && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 shrink-0">
                           自定义
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
+                    <div className="text-[11px] text-slate-500 mt-0.5">
                       {MUSCLE_LABELS[ex.primaryMuscle]} · {EQUIPMENT_LABELS[ex.equipment]}
                     </div>
                   </div>
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-400 transition-transform ${
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
                       isExpanded ? 'rotate-180 text-emerald-400' : ''
                     }`}
                   />
                 </button>
 
-                <div className="flex items-center gap-1 shrink-0 ml-2">
+                <div className="flex items-center gap-1 shrink-0 ml-1">
                   <button
                     type="button"
                     onClick={() => handleToggleUnit(ex)}
-                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-emerald-400 cursor-pointer"
+                    className="h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-[11px] font-bold text-emerald-400 cursor-pointer"
                     title="切换默认重量单位"
                   >
                     {ex.defaultUnit.toUpperCase()}
@@ -180,7 +185,7 @@ export const ExerciseLibraryTab: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleDeleteCustom(ex)}
-                      className="p-1.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                      className="w-7 h-7 rounded-full text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"
                       title="删除自定义动作"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -190,10 +195,10 @@ export const ExerciseLibraryTab: React.FC = () => {
               </div>
 
               <div
-                className={`expandable-panel ${isExpanded ? 'is-expanded mt-3 pt-2.5 border-t border-slate-800/80' : ''}`}
+                className={`expandable-panel ${isExpanded ? 'is-expanded mt-3 pt-2.5 border-t border-white/[0.06]' : ''}`}
                 hidden={!isExpanded}
               >
-                <ul className="space-y-1 text-xs text-slate-300 list-disc list-inside">
+                <ul className="space-y-1 text-xs text-slate-300 list-disc list-inside leading-relaxed">
                   {ex.instructions.map((step, i) => (
                     <li key={i}>{step}</li>
                   ))}
@@ -214,41 +219,46 @@ export const ExerciseLibraryTab: React.FC = () => {
         ref={createDialogRef}
         {...({ closedby: 'any' } as React.DialogHTMLAttributes<HTMLDialogElement>)}
         aria-labelledby="new-exercise-title"
-        className="w-full max-w-md rounded-2xl bg-slate-900 text-slate-100 border border-slate-800 p-5 shadow-2xl m-auto"
+        className="sheet-dialog rounded-t-[26px] sm:rounded-[24px] bg-[#101520] text-slate-100 border border-white/[0.1] p-5 shadow-2xl"
       >
+        <div className="w-10 h-1 rounded-full bg-white/[0.16] mx-auto mb-3 sm:hidden" />
         <form onSubmit={handleCreateExercise} className="space-y-3.5">
           <div className="flex items-center justify-between">
-            <h3 id="new-exercise-title" className="text-base font-extrabold text-white">
+            <h3 id="new-exercise-title" className="text-base font-bold text-white">
               新增自定义动作
             </h3>
             <button
               type="button"
               onClick={() => createDialogRef.current?.close()}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="w-8 h-8 rounded-full bg-white/[0.06] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1">动作名称</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">
+              动作名称
+            </label>
             <input
               type="text"
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="例如：单臂绳索侧平举"
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+              className="w-full rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">主肌群</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">
+                主肌群
+              </label>
               <select
                 value={newMuscle}
                 onChange={(e) => setNewMuscle(e.target.value as MuscleGroup)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs text-white"
+                className="w-full rounded-xl bg-[#161d2c] border border-white/[0.08] px-2.5 py-2.5 text-xs text-white"
               >
                 {Object.entries(MUSCLE_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -258,11 +268,13 @@ export const ExerciseLibraryTab: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">器械</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">
+                器械
+              </label>
               <select
                 value={newEquipment}
                 onChange={(e) => setNewEquipment(e.target.value as EquipmentType)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs text-white"
+                className="w-full rounded-xl bg-[#161d2c] border border-white/[0.08] px-2.5 py-2.5 text-xs text-white"
               >
                 {Object.entries(EQUIPMENT_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -272,20 +284,22 @@ export const ExerciseLibraryTab: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">默认单位</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">
+                默认单位
+              </label>
               <select
                 value={newUnit}
                 onChange={(e) => setNewUnit(e.target.value as WeightUnit)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs text-white"
+                className="w-full rounded-xl bg-[#161d2c] border border-white/[0.08] px-2.5 py-2.5 text-xs text-white"
               >
-                <option value="kg">KG (公斤)</option>
-                <option value="lb">LB (磅)</option>
+                <option value="kg">KG</option>
+                <option value="lb">LB</option>
               </select>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-400 mb-1">
               动作要领备注 (可选)
             </label>
             <input
@@ -293,21 +307,21 @@ export const ExerciseLibraryTab: React.FC = () => {
               value={newTip}
               onChange={(e) => setNewTip(e.target.value)}
               placeholder="一句关键发力提示..."
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+              className="w-full rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => createDialogRef.current?.close()}
-              className="touch-target px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer"
+              className="touch-target flex-1 py-2.5 rounded-2xl bg-white/[0.06] text-xs font-semibold text-slate-300 cursor-pointer"
             >
               取消
             </button>
             <button
               type="submit"
-              className="touch-target px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer"
+              className="touch-target flex-[1.4] py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
             >
               保存动作
             </button>

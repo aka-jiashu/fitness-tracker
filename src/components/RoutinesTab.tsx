@@ -279,17 +279,19 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
   return (
     <div className="max-w-4xl mx-auto space-y-4">
       {/* Header */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 px-1">
         <div>
-          <h1 className="text-lg font-extrabold text-white">训练计划模板</h1>
-          <p className="text-xs text-slate-400">
-            点击任意计划卡片展开微调动作、组数与次数，或直接一键开练
+          <h1 className="text-[20px] font-bold tracking-tight text-white">
+            训练计划
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            点击计划展开微调，或直接一键开练
           </p>
         </div>
         <button
           type="button"
           onClick={() => createDialogRef.current?.showModal()}
-          className="touch-target px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+          className="h-9 px-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs flex items-center gap-1 shrink-0 shadow-sm shadow-emerald-500/20 transition cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>新建计划</span>
@@ -297,7 +299,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
       </div>
 
       {/* Accordion Routine List */}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {sortedRoutines.map((routine) => {
           const isExpanded = expandedRoutineId === routine.id;
           const dayBadge =
@@ -308,10 +310,10 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
           return (
             <div
               key={routine.id}
-              className="rounded-2xl bg-slate-900/90 border border-slate-800/90 p-4 transition"
+              className="rounded-[22px] bg-[#0d111a] border border-white/[0.06] p-4 transition"
             >
               {/* Collapsed Summary Row */}
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-2.5">
                 <button
                   type="button"
                   aria-expanded={isExpanded}
@@ -321,32 +323,32 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                   className="flex-1 text-left flex items-center justify-between gap-2 cursor-pointer min-w-0"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       {dayBadge && (
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 text-[10px] font-bold">
                           {dayBadge}
                         </span>
                       )}
-                      <h2 className="text-base font-extrabold text-white truncate">
+                      <h2 className="text-[15px] font-bold text-white truncate">
                         {routine.name}
                       </h2>
-                      <span className="text-[11px] text-slate-400 font-semibold">
-                        ({routine.exercises.length} 个动作)
+                      <span className="text-[11px] text-slate-500 tabular-nums font-medium">
+                        {routine.exercises.length} 项
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mt-1 truncate">
+                    <p className="text-xs text-slate-400/90 mt-1 truncate">
                       {routine.exercises.length > 0
                         ? routine.exercises
                             .map(
                               (e) =>
-                                `${exerciseMap.get(e.exerciseId)?.name || e.exerciseId} (${e.targetSets}×${e.targetReps})`
+                                `${exerciseMap.get(e.exerciseId)?.name || e.exerciseId} ${e.targetSets}×${e.targetReps}`
                             )
                             .join(' · ')
                         : '暂无动作，点击展开添加动作'}
                     </p>
                   </div>
                   <ChevronDown
-                    className={`w-5 h-5 text-slate-400 shrink-0 transition-transform ${
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
                       isExpanded ? 'rotate-180 text-emerald-400' : ''
                     }`}
                   />
@@ -355,10 +357,10 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                 <button
                   type="button"
                   onClick={() => handleStartRoutine(routine)}
-                  className="touch-target px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shrink-0 shadow-lg shadow-emerald-500/15 cursor-pointer"
+                  className="h-9 px-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs flex items-center gap-1 shrink-0 shadow-sm shadow-emerald-500/15 transition cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>一键开练</span>
+                  <span>开练</span>
                 </button>
               </div>
 
@@ -366,15 +368,15 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
               <div
                 className={`expandable-panel ${
                   isExpanded
-                    ? 'is-expanded mt-4 pt-4 border-t border-slate-800 space-y-4'
+                    ? 'is-expanded mt-3.5 pt-3.5 border-t border-white/[0.06] space-y-3.5'
                     : ''
                 }`}
                 hidden={!isExpanded}
               >
                 {/* Routine Name & Day of Week Selector */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/[0.025] p-3 rounded-2xl border border-white/[0.05]">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
                       计划名称
                     </label>
                     <input
@@ -383,13 +385,13 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                       onChange={(e) =>
                         handleUpdateRoutineName(routine, e.target.value)
                       }
-                      className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                      className="w-full rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500/60"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                      推荐训练日 (用于首页自动置顶推荐)
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      推荐训练日 (首页自动置顶)
                     </label>
                     <div className="flex flex-wrap gap-1">
                       {DAY_OPTIONS.map((opt) => {
@@ -401,10 +403,10 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                             onClick={() =>
                               handleUpdateRoutineDay(routine, opt.value)
                             }
-                            className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                               active
                                 ? 'bg-emerald-500 text-slate-950'
-                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                : 'bg-white/[0.05] text-slate-400 hover:bg-white/[0.1] hover:text-slate-200'
                             }`}
                           >
                             {opt.label}
@@ -416,22 +418,22 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                 </div>
 
                 {/* Routine Exercises List */}
-                <div className="space-y-2">
+                <div className="divide-y divide-white/[0.05] rounded-2xl bg-white/[0.02] border border-white/[0.05] overflow-hidden">
                   {routine.exercises.map((item, idx) => {
                     const ex = exerciseMap.get(item.exerciseId);
                     return (
                       <div
                         key={`${item.exerciseId}_${idx}`}
-                        className="rounded-xl bg-slate-950/70 border border-slate-800/80 p-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
+                        className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                       >
                         {/* Left: Reorder & Exercise Title */}
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <div className="flex flex-col gap-0.5">
+                          <div className="flex flex-col gap-0.5 shrink-0">
                             <button
                               type="button"
                               disabled={idx === 0}
                               onClick={() => handleMoveExercise(routine, idx, -1)}
-                              className="p-0.5 text-slate-500 hover:text-slate-200 disabled:opacity-25 cursor-pointer"
+                              className="p-0.5 text-slate-500 hover:text-slate-200 disabled:opacity-20 cursor-pointer"
                               title="上移"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
@@ -440,7 +442,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                               type="button"
                               disabled={idx === routine.exercises.length - 1}
                               onClick={() => handleMoveExercise(routine, idx, 1)}
-                              className="p-0.5 text-slate-500 hover:text-slate-200 disabled:opacity-25 cursor-pointer"
+                              className="p-0.5 text-slate-500 hover:text-slate-200 disabled:opacity-20 cursor-pointer"
                               title="下移"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
@@ -448,84 +450,86 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                           </div>
 
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-white truncate">
+                            <div className="text-[13px] font-bold text-white truncate">
                               {idx + 1}. {ex?.name || item.exerciseId}
                             </div>
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-[11px] text-slate-500 truncate">
                               {ex
-                                ? `${MUSCLE_LABELS[ex.primaryMuscle]} · ${EQUIPMENT_LABELS[ex.equipment]} · 默认 ${ex.defaultUnit.toUpperCase()}`
+                                ? `${MUSCLE_LABELS[ex.primaryMuscle]} · ${EQUIPMENT_LABELS[ex.equipment]} · ${ex.defaultUnit.toUpperCase()}`
                                 : ''}
                               {item.notes ? ` · ${item.notes}` : ''}
                             </div>
                           </div>
                         </div>
 
-                        {/* Right: Steppers for Target Sets, Target Reps, Rest Seconds, Delete */}
-                        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                          {/* Sets Stepper */}
-                          <div className="flex items-center gap-1 bg-slate-900 px-1.5 py-1 rounded-xl border border-slate-800">
+                        {/* Right: Compact Steppers for Target Sets, Target Reps, Rest Seconds, Delete */}
+                        <div className="flex items-center justify-between sm:justify-end gap-1.5 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            {/* Sets Stepper */}
+                            <div className="inline-flex items-center bg-white/[0.04] p-0.5 rounded-xl border border-white/[0.06]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleStepTargetSets(routine, idx, -1)
+                                }
+                                className="w-7 h-7 rounded-lg hover:bg-white/[0.08] text-slate-300 flex items-center justify-center cursor-pointer"
+                                aria-label="减少目标组数"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="text-xs font-bold tabular-nums text-white px-1 min-w-[2.6rem] text-center">
+                                {item.targetSets}组
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleStepTargetSets(routine, idx, 1)
+                                }
+                                className="w-7 h-7 rounded-lg hover:bg-white/[0.08] text-emerald-300 flex items-center justify-center cursor-pointer"
+                                aria-label="增加目标组数"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+
+                            {/* Reps Stepper */}
+                            <div className="inline-flex items-center bg-white/[0.04] p-0.5 rounded-xl border border-white/[0.06]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleStepTargetReps(routine, idx, -1)
+                                }
+                                className="w-7 h-7 rounded-lg hover:bg-white/[0.08] text-slate-300 flex items-center justify-center cursor-pointer"
+                                aria-label="减少目标次数"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="text-xs font-bold tabular-nums text-white px-1 min-w-[2.8rem] text-center">
+                                {item.targetReps}次
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleStepTargetReps(routine, idx, 1)
+                                }
+                                className="w-7 h-7 rounded-lg hover:bg-white/[0.08] text-emerald-300 flex items-center justify-center cursor-pointer"
+                                aria-label="增加目标次数"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+
+                            {/* Rest Timer Cycle */}
                             <button
                               type="button"
-                              onClick={() =>
-                                handleStepTargetSets(routine, idx, -1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
-                              aria-label="减少目标组数"
+                              onClick={() => handleCycleRestSeconds(routine, idx)}
+                              className="h-8 px-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] text-[11px] font-semibold tabular-nums text-slate-300 flex items-center gap-1 cursor-pointer"
+                              title="点击切换组间休息秒数"
                             >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="text-xs font-extrabold text-white px-1.5 min-w-[3rem] text-center">
-                              {item.targetSets} 组
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleStepTargetSets(routine, idx, 1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
-                              aria-label="增加目标组数"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
+                              <Timer className="w-3 h-3 text-emerald-400" />
+                              <span>{item.restSeconds}s</span>
                             </button>
                           </div>
-
-                          {/* Reps Stepper */}
-                          <div className="flex items-center gap-1 bg-slate-900 px-1.5 py-1 rounded-xl border border-slate-800">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleStepTargetReps(routine, idx, -1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
-                              aria-label="减少目标次数"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="text-xs font-extrabold text-white px-1.5 min-w-[3.2rem] text-center">
-                              {item.targetReps} 次
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleStepTargetReps(routine, idx, 1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
-                              aria-label="增加目标次数"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          {/* Rest Timer Cycle */}
-                          <button
-                            type="button"
-                            onClick={() => handleCycleRestSeconds(routine, idx)}
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 flex items-center gap-1 cursor-pointer"
-                            title="点击切换组间休息秒数"
-                          >
-                            <Timer className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>{item.restSeconds}s</span>
-                          </button>
 
                           {/* Remove Exercise */}
                           <button
@@ -533,10 +537,10 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                             onClick={() =>
                               handleRemoveExerciseFromRoutine(routine, idx)
                             }
-                            className="p-2 text-slate-500 hover:text-rose-400 cursor-pointer"
+                            className="w-8 h-8 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition cursor-pointer"
                             title="从计划中移除此动作"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -545,32 +549,32 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                 </div>
 
                 {/* Routine Footer Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <button
                     type="button"
                     onClick={() => handleOpenPickerForRoutine(routine.id)}
-                    className="touch-target px-3.5 py-2 rounded-xl border border-dashed border-slate-700 hover:border-emerald-500/50 text-xs font-bold text-emerald-400 flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/18 border border-emerald-500/20 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 transition cursor-pointer"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>添加动作到此计划</span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>添加动作</span>
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleCloneRoutine(routine)}
-                      className="touch-target px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-300 flex items-center gap-1.5 transition cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
-                      <span>复制计划</span>
+                      <span>复制</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteRoutine(routine)}
-                      className="touch-target px-3 py-2 rounded-xl bg-slate-800/70 hover:bg-rose-950/60 text-xs font-bold text-slate-400 hover:text-rose-300 flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-3 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-xs font-medium text-slate-400 hover:text-rose-300 flex items-center gap-1.5 transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>删除计划</span>
+                      <span>删除</span>
                     </button>
                   </div>
                 </div>
@@ -585,27 +589,28 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
         ref={createDialogRef}
         {...({ closedby: 'any' } as React.DialogHTMLAttributes<HTMLDialogElement>)}
         aria-labelledby="create-routine-title"
-        className="w-full max-w-md rounded-2xl bg-slate-900 text-slate-100 border border-slate-800 p-5 shadow-2xl m-auto"
+        className="sheet-dialog rounded-t-[26px] sm:rounded-[24px] bg-[#101520] text-slate-100 border border-white/[0.1] p-5 shadow-2xl"
       >
+        <div className="w-10 h-1 rounded-full bg-white/[0.16] mx-auto mb-3 sm:hidden" />
         <form onSubmit={handleCreateRoutine} className="space-y-4">
           <div className="flex items-center justify-between">
             <h3
               id="create-routine-title"
-              className="text-base font-extrabold text-white"
+              className="text-base font-bold text-white"
             >
               新建训练计划模板
             </h3>
             <button
               type="button"
               onClick={() => createDialogRef.current?.close()}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="w-8 h-8 rounded-full bg-white/[0.06] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">
               计划名称
             </label>
             <input
@@ -614,12 +619,12 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
               value={newRoutineName}
               onChange={(e) => setNewRoutineName(e.target.value)}
               placeholder="例如：周三 · 手臂与核心专项"
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+              className="w-full rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">
               绑定推荐训练日 (可选)
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -628,10 +633,10 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                   key={String(opt.value)}
                   type="button"
                   onClick={() => setNewRoutineDay(opt.value)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                     newRoutineDay === opt.value
                       ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-slate-800 text-slate-300'
+                      : 'bg-white/[0.06] text-slate-300'
                   }`}
                 >
                   {opt.label}
@@ -640,17 +645,17 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => createDialogRef.current?.close()}
-              className="touch-target px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer"
+              className="touch-target flex-1 py-2.5 rounded-2xl bg-white/[0.06] text-xs font-semibold text-slate-300 cursor-pointer"
             >
               取消
             </button>
             <button
               type="submit"
-              className="touch-target px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer"
+              className="touch-target flex-[1.4] py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
             >
               创建并配置动作
             </button>
@@ -663,34 +668,35 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
         ref={pickerDialogRef}
         {...({ closedby: 'any' } as React.DialogHTMLAttributes<HTMLDialogElement>)}
         aria-labelledby="routine-picker-title"
-        className="w-full max-w-lg rounded-2xl bg-slate-900 text-slate-100 border border-slate-800 p-4 shadow-2xl m-auto"
+        className="sheet-dialog rounded-t-[26px] sm:rounded-[24px] bg-[#101520] text-slate-100 border border-white/[0.1] p-4 shadow-2xl"
       >
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <h3 id="routine-picker-title" className="text-base font-bold text-white">
+        <div className="w-10 h-1 rounded-full bg-white/[0.16] mx-auto mb-3 sm:hidden" />
+        <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
+          <h3 id="routine-picker-title" className="text-[15px] font-bold text-white">
             添加动作到计划
           </h3>
           <button
             type="button"
             onClick={() => pickerDialogRef.current?.close()}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/[0.06] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="my-3 space-y-2.5">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
             <input
               type="text"
               value={pickerSearch}
               onChange={(e) => setPickerSearch(e.target.value)}
               placeholder="搜索动作名称..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-500"
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
             />
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {(
               ['all', 'chest', 'back', 'legs', 'shoulders', 'arms', 'core'] as const
             ).map((m) => (
@@ -698,10 +704,10 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
                 key={m}
                 type="button"
                 onClick={() => setPickerMuscle(m)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
                   pickerMuscle === m
                     ? 'bg-emerald-500 text-slate-950'
-                    : 'bg-slate-800 text-slate-300'
+                    : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.1]'
                 }`}
               >
                 {m === 'all' ? '全部' : MUSCLE_LABELS[m]}
@@ -710,22 +716,24 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = ({ onWorkoutStarted }) =>
           </div>
         </div>
 
-        <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
+        <div className="max-h-[55dvh] sm:max-h-72 overflow-y-auto divide-y divide-white/[0.05]">
           {filteredExercises.map((ex) => (
             <button
               key={ex.id}
               type="button"
               onClick={() => handleAddExerciseToRoutine(ex)}
-              className="w-full py-2.5 px-2 text-left hover:bg-slate-800/60 flex items-center justify-between rounded-lg transition cursor-pointer"
+              className="w-full py-3 px-2 text-left hover:bg-white/[0.04] flex items-center justify-between rounded-xl transition cursor-pointer"
             >
               <div>
-                <div className="text-sm font-bold text-white">{ex.name}</div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-sm font-semibold text-white">{ex.name}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
                   {MUSCLE_LABELS[ex.primaryMuscle]} ·{' '}
                   {EQUIPMENT_LABELS[ex.equipment]} · 默认 {ex.defaultUnit.toUpperCase()}
                 </div>
               </div>
-              <span className="text-xs font-bold text-emerald-400">+ 添加</span>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-400 text-xs font-bold">
+                + 添加
+              </span>
             </button>
           ))}
         </div>

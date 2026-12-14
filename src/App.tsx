@@ -83,8 +83,11 @@ export const App: React.FC = () => {
 
   if (!dbReady) {
     return (
-      <div className="min-h-dvh bg-[#090d16] text-slate-100 flex items-center justify-center p-6">
-        <div className="text-sm font-bold text-slate-400">
+      <div className="min-h-dvh bg-[#05070c] text-slate-100 flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+          <Dumbbell className="w-5 h-5 animate-pulse" />
+        </div>
+        <div className="text-xs font-medium tracking-wide text-slate-400">
           正在加载本地训练数据...
         </div>
       </div>
@@ -92,21 +95,21 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-dvh bg-[#090d16] text-slate-100 flex flex-col">
-      {/* Minimalist Top Bar */}
-      <header className="sticky top-0 z-30 bg-[#090d16]/90 backdrop-blur-md border-b border-slate-800/80 pt-safe">
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center font-black">
-              <Dumbbell className="w-4 h-4 stroke-[2.5]" />
+    <div className="min-h-dvh bg-[#05070c] text-slate-100 flex flex-col">
+      {/* Sleek Glass Top Bar */}
+      <header className="sticky top-0 z-30 bg-[#05070c]/80 backdrop-blur-xl border-b border-white/[0.06] pt-safe">
+        <div className="max-w-5xl mx-auto px-3.5 sm:px-6 h-12 md:h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 md:w-8 md:h-8 rounded-[10px] bg-gradient-to-br from-emerald-400 to-emerald-600 text-slate-950 flex items-center justify-center shadow-sm shadow-emerald-500/25">
+              <Dumbbell className="w-3.5 h-3.5 md:w-4 md:h-4 stroke-[2.5]" />
             </div>
-            <span className="text-base font-extrabold tracking-tight text-white">
+            <span className="text-[15px] md:text-base font-bold tracking-tight text-white">
               铁馆日志
             </span>
           </div>
 
           {/* Desktop / iPad 4-Tab Segmented Navigation */}
-          <nav className="hidden md:flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+          <nav className="hidden md:flex items-center gap-1 bg-white/[0.04] p-1 rounded-full border border-white/[0.07]">
             {NAV_TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.key;
@@ -115,18 +118,18 @@ export const App: React.FC = () => {
                   key={tab.key}
                   type="button"
                   onClick={() => setActiveTab(tab.key)}
-                  className={`touch-target px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/30'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
                   {tab.key === 'workout' && hasActiveWorkout && (
                     <span
-                      className={`w-2 h-2 rounded-full ${
-                        isActive ? 'bg-slate-950' : 'bg-emerald-400 animate-ping'
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isActive ? 'bg-slate-950' : 'bg-emerald-400 animate-pulse'
                       }`}
                     />
                   )}
@@ -135,22 +138,27 @@ export const App: React.FC = () => {
             })}
           </nav>
 
-          {/* Mobile Active Workout Badge */}
-          {hasActiveWorkout && activeTab !== 'workout' && (
+          {/* Mobile Active Workout Return Pill */}
+          {hasActiveWorkout && activeTab !== 'workout' ? (
             <button
               type="button"
               onClick={() => setActiveTab('workout')}
-              className="md:hidden px-3 py-1.5 rounded-full bg-emerald-500 text-slate-950 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+              className="md:hidden px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition cursor-pointer"
             >
-              <Flame className="w-3.5 h-3.5" />
-              <span>训练中</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <Flame className="w-3.5 h-3.5 text-emerald-400" />
+              <span>返回训练</span>
             </button>
+          ) : (
+            <div className="md:hidden text-[11px] font-medium text-slate-500">
+              {NAV_TABS.find((t) => t.key === activeTab)?.label}
+            </div>
           )}
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3.5 sm:px-6 pt-4 pb-tabbar-safe">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 pt-3 md:pt-5 pb-tabbar-safe">
         {activeTab === 'workout' && (
           <ActiveWorkoutTab
             onStartRestTimer={handleStartRestTimer}
@@ -164,7 +172,7 @@ export const App: React.FC = () => {
         {activeTab === 'analytics' && <AnalyticsTab />}
       </main>
 
-      {/* Compact Rest Timer */}
+      {/* Dynamic Island Style Floating Rest Timer */}
       <FloatingRestTimer
         remainingSeconds={restRemainingSec}
         totalSeconds={restTotalSec}
@@ -175,12 +183,12 @@ export const App: React.FC = () => {
         onSkip={handleSkipRest}
       />
 
-      {/* iPhone Bottom 4-Tab Bar */}
+      {/* iPhone Native-like Translucent Bottom 4-Tab Bar */}
       <nav
         aria-label="底部导航"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#090d16]/95 backdrop-blur-md border-t border-slate-800/90 pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#080c14]/85 backdrop-blur-2xl border-t border-white/[0.08] pb-safe"
       >
-        <div className="grid grid-cols-4 h-14 px-1">
+        <div className="grid grid-cols-4 h-[54px] px-2 max-w-md mx-auto">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
@@ -189,17 +197,26 @@ export const App: React.FC = () => {
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`touch-target flex flex-col items-center justify-center gap-1 relative transition cursor-pointer ${
-                  isActive ? 'text-emerald-400 font-bold' : 'text-slate-400'
+                className={`flex flex-col items-center justify-center gap-0.5 relative transition-colors active:scale-95 cursor-pointer ${
+                  isActive ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                <span className="text-[11px] leading-none">
+                <span
+                  className={`relative flex items-center justify-center w-11 h-7 rounded-full transition-colors ${
+                    isActive ? 'bg-emerald-500/15' : 'bg-transparent'
+                  }`}
+                >
+                  <Icon className={`w-[19px] h-[19px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
+                  {tab.key === 'workout' && hasActiveWorkout && (
+                    <span className="absolute top-1 right-2 flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                    </span>
+                  )}
+                </span>
+                <span className={`text-[10px] leading-none tracking-tight ${isActive ? 'font-bold' : 'font-medium'}`}>
                   {tab.shortLabel}
                 </span>
-                {tab.key === 'workout' && hasActiveWorkout && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 absolute top-2 right-6 animate-ping" />
-                )}
               </button>
             );
           })}
