@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Play,
@@ -15,7 +15,6 @@ import {
   Settings2,
   Star,
   TrendingUp,
-  X,
   Clock,
   Layers,
   Flame,
@@ -53,6 +52,21 @@ import {
   playSetCheckSound,
   triggerCelebrationConfetti,
 } from '../utils/deviceHardware';
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassCard,
+  GlassSlideToConfirm,
+} from '@/components/liquid-glass';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogClose,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 
 interface ActiveWorkoutTabProps {
   onStartRestTimer: (seconds: number, exerciseName: string) => void;
@@ -91,21 +105,21 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     [allSessions, currentSession]
   );
 
-  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(
-    null
-  );
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [openNoteExIds, setOpenNoteExIds] = useState<Record<string, boolean>>({});
-
-  // UI-only focus state for single-row inline quick stepper toolbar
-  // undefined = auto-highlight first uncompleted set; null = explicitly collapsed; string = specific setId
   const [focusedSetId, setFocusedSetId] = useState<string | null | undefined>(
     undefined
   );
 
-  // Native Dialog Refs
-  const pickerDialogRef = useRef<HTMLDialogElement | null>(null);
-  const finishDialogRef = useRef<HTMLDialogElement | null>(null);
+  // Dialog states
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [removeExTarget, setRemoveExTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const [pickerSearch, setPickerSearch] = useState('');
   const [pickerMuscle, setPickerMuscle] = useState<MuscleGroup | 'all'>('all');
@@ -121,35 +135,6 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
   const [prMap, setPrMap] = useState<
     Record<string, { weight: number; unit: WeightUnit; reps: number } | null>
   >({});
-
-  // Light-dismiss fallback for <dialog closedby="any">
-  useEffect(() => {
-    const dialogs = [pickerDialogRef.current, finishDialogRef.current].filter(
-      Boolean
-    ) as HTMLDialogElement[];
-    if ('closedBy' in HTMLDialogElement.prototype) return;
-
-    const handleBackdropClick = (event: MouseEvent) => {
-      const dialog = event.currentTarget as HTMLDialogElement;
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const isInDialog =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (!isInDialog) {
-        dialog.close();
-      }
-    };
-
-    dialogs.forEach((d) => d.addEventListener('click', handleBackdropClick));
-    return () => {
-      dialogs.forEach((d) =>
-        d.removeEventListener('click', handleBackdropClick)
-      );
-    };
-  }, [currentSession?.id]);
 
   // Workout elapsed timer
   useEffect(() => {
@@ -211,7 +196,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     .map((s) => `${s.id}:${s.weight}:${s.reps}:${s.unit}`)
     .join('|');
 
-  // Load PR for active exercises (refreshes when completed sets change)
+  // Load PR for active exercises
   useEffect(() => {
     if (!currentSession) {
       setPrMap({});
@@ -253,7 +238,6 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     return hasRoutineDiff(currentSession, sessionSets, associatedRoutine);
   }, [currentSession, sessionSets, associatedRoutine]);
 
-  // Determine the auto-active set ID (first uncompleted set in exercise order)
   const autoActiveSetId = React.useMemo(() => {
     if (!currentSession) return null;
     for (const exId of currentSession.exerciseOrder) {
@@ -266,7 +250,6 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     return null;
   }, [currentSession, sessionSets]);
 
-  // Resolved active set ID for the single inline adjuster bar
   const resolvedFocusedSetId =
     focusedSetId === undefined
       ? autoActiveSetId
@@ -332,21 +315,11 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       setFocusedSetId(firstSet.id);
     }
     setSelectedExerciseId(exercise.id);
-    pickerDialogRef.current?.close();
+    setPickerOpen(false);
   };
 
-  const handleRemoveExerciseFromSession = async (
-    exerciseId: string,
-    exerciseName: string
-  ) => {
+  const executeRemoveExercise = async (exerciseId: string) => {
     if (!currentSession) return;
-    const exSets = sessionSets.filter((s) => s.exerciseId === exerciseId);
-    if (
-      exSets.some((s) => s.isCompleted) &&
-      !window.confirm(`确定从本次训练中移除「${exerciseName}」吗？`)
-    ) {
-      return;
-    }
     const nextOrder = currentSession.exerciseOrder.filter(
       (id) => id !== exerciseId
     );
@@ -364,6 +337,19 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
           .delete();
       }
     );
+  };
+
+  const handleRemoveExerciseFromSession = async (
+    exerciseId: string,
+    exerciseName: string
+  ) => {
+    if (!currentSession) return;
+    const exSets = sessionSets.filter((s) => s.exerciseId === exerciseId);
+    if (exSets.some((s) => s.isCompleted)) {
+      setRemoveExTarget({ id: exerciseId, name: exerciseName });
+      return;
+    }
+    await executeRemoveExercise(exerciseId);
   };
 
   const handleUpdateExerciseNote = async (exerciseId: string, note: string) => {
@@ -457,7 +443,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
         set.id
       );
       playSetCheckSound();
-      if (isPR) triggerCelebrationConfetti(false);
+      if (isPR) {
+        triggerCelebrationConfetti(false);
+        toast.success(`新纪录！${exercise.name} ${set.weight}${set.unit}×${set.reps}`);
+      }
 
       const routineEx = associatedRoutine?.exercises.find(
         (e) => e.exerciseId === exercise.id
@@ -465,7 +454,6 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       const restSec = routineEx?.restSeconds || 90;
       onStartRestTimer(restSec, exercise.name);
 
-      // Advance focus smoothly to the next uncompleted set in this exercise
       const exSets = sessionSets
         .filter((s) => s.exerciseId === exercise.id)
         .sort((a, b) => a.setOrder - b.setOrder);
@@ -528,6 +516,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       };
       await db.workoutSets.put(newSet);
     }
+    toast.success(`已为你一键加重 +${delta}`);
   };
 
   const handleFinishWorkout = async () => {
@@ -544,24 +533,24 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       isFinished: true,
     });
     triggerCelebrationConfetti(true);
-    finishDialogRef.current?.close();
+    setFinishOpen(false);
     setFeelingInput('');
+    toast.success(`训练完成！总容量 ${totalVol} kg`);
   };
 
-  const handleDiscardWorkout = async () => {
+  const handleConfirmDiscardWorkout = async () => {
     if (!currentSession) return;
-    if (!window.confirm('确定放弃本次未完成的训练吗？')) return;
+    const sessionId = currentSession.id;
     await db.transaction(
       'rw',
       [db.workoutSessions, db.workoutSets],
       async () => {
-        await db.workoutSets
-          .where('sessionId')
-          .equals(currentSession.id)
-          .delete();
-        await db.workoutSessions.delete(currentSession.id);
+        await db.workoutSets.where('sessionId').equals(sessionId).delete();
+        await db.workoutSessions.delete(sessionId);
       }
     );
+    setDiscardOpen(false);
+    toast.info('已放弃未完成的训练');
   };
 
   const scrollToExercise = (exId: string) => {
@@ -583,105 +572,112 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
 
     return (
       <div className="max-w-3xl mx-auto space-y-5 py-1">
-        {/* Highlighted Today's Recommended Routine */}
+        {/* Highlighted Today's Recommended Routine over Aurora Swatch */}
         {recommendedRoutine && (
-          <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#111926] to-[#0b0f18] border border-white/[0.08] p-5 space-y-4 shadow-[0_16px_48px_rgba(0,0,0,0.45)]">
-            <div className="pointer-events-none absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-500/12 blur-3xl" />
-
-            <div className="relative flex items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 text-[11px] font-semibold tracking-wide">
-                  <Sparkles className="w-3 h-3" />
-                  <span>
-                    {recommendedRoutine.dayOfWeek === todayNum
-                      ? `今日推荐 · ${todayName}`
-                      : '推荐训练计划'}
-                  </span>
+          <div className="rounded-[32px] glass-stage-blue p-2.5 border border-white/[0.1] shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
+            <GlassCard
+              blur={6}
+              tint={0.56}
+              className="rounded-[24px] p-5 sm:p-6 space-y-5 border border-white/[0.14]"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-400/15 border border-sky-400/30 text-sky-200 text-[11px] font-semibold tracking-wide">
+                    <Sparkles className="w-3 h-3 text-sky-300" />
+                    <span>
+                      {recommendedRoutine.dayOfWeek === todayNum
+                        ? `今日推荐 · ${todayName}`
+                        : '推荐训练计划'}
+                    </span>
+                  </div>
+                  <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-white">
+                    {recommendedRoutine.name}
+                  </h1>
                 </div>
-                <h1 className="text-[22px] font-bold tracking-tight text-white">
-                  {recommendedRoutine.name}
-                </h1>
+
+                <GlassButton
+                  size="sm"
+                  material="clear"
+                  icon={<Settings2 />}
+                  onClick={onNavigateToRoutines}
+                  className="shrink-0"
+                >
+                  微调
+                </GlassButton>
               </div>
 
-              <button
-                type="button"
-                onClick={onNavigateToRoutines}
-                className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-300 flex items-center gap-1.5 active:scale-95 transition cursor-pointer shrink-0"
-              >
-                <Settings2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>微调</span>
-              </button>
-            </div>
-
-            <div className="relative flex flex-wrap gap-1.5">
-              {recommendedRoutine.exercises.map((item, i) => {
-                const ex = exerciseMap.get(item.exerciseId);
-                return (
-                  <span
-                    key={`${item.exerciseId}_${i}`}
-                    className="px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/[0.06] text-xs text-slate-200 font-medium"
-                  >
-                    {ex?.name || item.exerciseId}{' '}
-                    <span className="text-emerald-400/90 tabular-nums font-semibold">
-                      {item.targetSets}×{item.targetReps}
+              <div className="flex flex-wrap gap-1.5">
+                {recommendedRoutine.exercises.map((item, i) => {
+                  const ex = exerciseMap.get(item.exerciseId);
+                  return (
+                    <span
+                      key={`${item.exerciseId}_${i}`}
+                      className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.09] text-xs text-zinc-200 font-medium"
+                    >
+                      {ex?.name || item.exerciseId}{' '}
+                      <span className="text-sky-300 tabular-nums font-semibold">
+                        {item.targetSets}×{item.targetReps}
+                      </span>
                     </span>
-                  </span>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
 
-            <div className="relative flex flex-col sm:flex-row gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => startWorkoutFromRoutine(recommendedRoutine)}
-                className="touch-target flex-1 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-bold text-[15px] flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>按此计划开练</span>
-              </button>
-              <button
-                type="button"
-                onClick={startFreeWorkout}
-                className="touch-target px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] active:scale-[0.99] text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-              >
-                <Plus className="w-4 h-4 text-emerald-400" />
-                <span>空白自由训练</span>
-              </button>
-            </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                <GlassActionButton
+                  size="lg"
+                  material="tinted"
+                  className="flex-1 bg-sky-500 text-white"
+                  pendingLabel="正在准备"
+                  successLabel="已开练"
+                  onAction={() => startWorkoutFromRoutine(recommendedRoutine)}
+                >
+                  按此计划开练
+                </GlassActionButton>
+                <GlassButton
+                  size="lg"
+                  material="clear"
+                  icon={<Plus />}
+                  onClick={startFreeWorkout}
+                >
+                  空白自由训练
+                </GlassButton>
+              </div>
+            </GlassCard>
           </div>
         )}
 
         {/* Other Routines Grid */}
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
               其他分化计划
             </h2>
             <button
               type="button"
               onClick={onNavigateToRoutines}
-              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+              className="text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
             >
               管理 / 新建 →
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {otherRoutines.map((routine) => (
               <div
                 key={routine.id}
-                className="rounded-2xl bg-[#0d111a] border border-white/[0.06] hover:border-white/[0.12] p-4 flex flex-col justify-between gap-3.5 transition"
+                className="rounded-[24px] glass-panel hover:border-white/[0.16] p-4 flex flex-col justify-between gap-4 transition-colors"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-[15px] font-bold text-white truncate">
                       {routine.name}
                     </h3>
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-400 tabular-nums shrink-0">
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/[0.07] text-zinc-300 tabular-nums shrink-0">
                       {routine.exercises.length} 动作
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400/90 mt-1.5 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
                     {routine.exercises
                       .map((e) => exerciseMap.get(e.exerciseId)?.name || '')
                       .filter(Boolean)
@@ -689,14 +685,15 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                   </p>
                 </div>
 
-                <button
-                  type="button"
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="w-full bg-white/[0.1] text-white"
+                  icon={<Play />}
                   onClick={() => startWorkoutFromRoutine(routine)}
-                  className="touch-target w-full py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 border border-emerald-500/20 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-[0.99] transition cursor-pointer"
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>一键开练</span>
-                </button>
+                  一键开练
+                </GlassButton>
               </div>
             ))}
           </div>
@@ -751,26 +748,26 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       <article
         key={exerciseId}
         id={`workout-ex-${exerciseId}`}
-        className="scroll-mt-40 rounded-[22px] bg-[#0d111a] border border-white/[0.06] overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.28)]"
+        className="scroll-mt-44 rounded-[26px] glass-panel overflow-hidden shadow-[0_10px_34px_rgba(0,0,0,0.35)]"
       >
         {/* Clean Exercise Header */}
-        <div className="px-3.5 pt-3.5 pb-2.5 flex items-start justify-between gap-2">
+        <div className="px-4 pt-4 pb-3 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-[16px] font-bold tracking-tight text-white truncate">
                 {exercise.name}
               </h3>
               <span
-                className={`text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md shrink-0 ${
+                className={`text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full shrink-0 ${
                   allSetsDone
-                    ? 'bg-emerald-500/15 text-emerald-400'
-                    : 'bg-white/[0.05] text-slate-400'
+                    ? 'bg-sky-400/20 text-sky-300 border border-sky-400/30'
+                    : 'bg-white/[0.06] text-zinc-400'
                 }`}
               >
                 {exCompletedCount}/{exSets.length}
               </span>
               {pr && prDisplayWeight !== null && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-500/25 text-amber-300 text-[11px] font-semibold tabular-nums shrink-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-semibold tabular-nums shrink-0">
                   <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
                   <span>
                     PR {prDisplayWeight}
@@ -779,14 +776,14 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 truncate">
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 mt-0.5 truncate">
               <span>{MUSCLE_LABELS[exercise.primaryMuscle]}</span>
               <span>·</span>
               <span>{EQUIPMENT_LABELS[exercise.equipment]}</span>
               {lastPerf?.lastNote && (
                 <>
                   <span>·</span>
-                  <span className="text-amber-300/80 truncate">
+                  <span className="text-amber-300/90 truncate">
                     上次: {lastPerf.lastNote}
                   </span>
                 </>
@@ -794,7 +791,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               {!lastPerf?.lastNote && routineExNote && (
                 <>
                   <span>·</span>
-                  <span className="text-slate-400 truncate">{routineExNote}</span>
+                  <span className="text-zinc-300 truncate">{routineExNote}</span>
                 </>
               )}
             </div>
@@ -805,7 +802,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
             <button
               type="button"
               onClick={() => handleToggleExerciseUnit(exercise)}
-              className="h-8 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-[11px] font-bold tracking-wider text-emerald-400 active:scale-95 transition cursor-pointer"
+              className="h-8 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[11px] font-bold tracking-wider text-sky-300 active:scale-95 transition cursor-pointer"
               title="切换该动作默认单位 (kg/lb)"
             >
               {unit.toUpperCase()}
@@ -820,8 +817,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               }
               className={`w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer ${
                 isNoteOpen
-                  ? 'bg-emerald-500/15 text-emerald-400'
-                  : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                  ? 'bg-sky-400/20 text-sky-300'
+                  : 'text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-200'
               }`}
               title="记录该动作随手记便签"
               aria-label="动作便签"
@@ -833,7 +830,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               onClick={() =>
                 handleRemoveExerciseFromSession(exerciseId, exercise.name)
               }
-              className="w-8 h-8 rounded-full text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition cursor-pointer"
+              className="w-8 h-8 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-rose-500/15 flex items-center justify-center transition cursor-pointer"
               title="移除该动作"
               aria-label="移除该动作"
             >
@@ -844,7 +841,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
 
         {/* Collapsible Single-Line Exercise Sticky Note */}
         {isNoteOpen && (
-          <div className="px-3.5 pb-2.5">
+          <div className="px-4 pb-3">
             <input
               type="text"
               value={currentNote}
@@ -852,15 +849,15 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 handleUpdateExerciseNote(exerciseId, e.target.value)
               }
               placeholder="随手记（如：变轻松了 / 下次保持重量）..."
-              className="w-full rounded-xl bg-white/[0.04] border border-white/[0.08] px-3 py-2 text-xs text-emerald-300 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+              className="w-full rounded-2xl bg-white/[0.05] border border-white/[0.1] px-3.5 py-2 text-xs text-sky-200 placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
             />
           </div>
         )}
 
         {/* Progression Overload Recommendation Banner */}
         {progression.isReady && (
-          <div className="mx-3.5 mb-2.5 rounded-2xl bg-gradient-to-r from-amber-500/12 via-amber-500/[0.06] to-emerald-500/10 border border-amber-500/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200/95">
+          <div className="mx-4 mb-3 rounded-2xl bg-gradient-to-r from-amber-500/15 via-violet-500/10 to-sky-500/15 border border-amber-400/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200">
               <TrendingUp className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>{progression.message}</span>
             </div>
@@ -868,7 +865,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               <button
                 type="button"
                 onClick={() => handleApplyWeightProgression(exerciseId, stepDelta)}
-                className="h-7 px-2.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/35 text-amber-200 text-[11px] font-bold active:scale-95 transition cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold active:scale-95 transition cursor-pointer"
                 title="为未完成组或新增组直接增加推荐重量"
               >
                 +{stepDelta}
@@ -877,7 +874,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               <button
                 type="button"
                 onClick={() => handleAddSet(exerciseId)}
-                className="h-7 px-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-slate-200 text-[11px] font-semibold active:scale-95 transition cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-white/[0.09] hover:bg-white/[0.15] text-zinc-100 text-[11px] font-semibold active:scale-95 transition cursor-pointer"
               >
                 +1 组
               </button>
@@ -886,7 +883,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
         )}
 
         {/* Compact Table Header */}
-        <div className="grid grid-cols-[34px_minmax(0,1fr)_74px_56px_44px] gap-x-2 px-3.5 py-1.5 text-[11px] font-medium text-slate-500 border-t border-white/[0.04] bg-white/[0.015]">
+        <div className="grid grid-cols-[34px_minmax(0,1fr)_74px_56px_44px] gap-x-2 px-4 py-1.5 text-[11px] font-medium text-zinc-500 border-t border-white/[0.06] bg-white/[0.02]">
           <div className="text-center">组</div>
           <div className="text-center">上次</div>
           <div className="text-center">重量 ({unit})</div>
@@ -895,7 +892,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
         </div>
 
         {/* Tabular Single-Line Set Rows */}
-        <div className="divide-y divide-white/[0.04]">
+        <div className="divide-y divide-white/[0.05]">
           {exSets.map((set, idx) => {
             const meta = SET_TYPE_META[set.setType];
             const prevSet = lastPerf?.sets[idx];
@@ -929,26 +926,23 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 key={set.id}
                 className={`relative transition-colors ${
                   set.isCompleted
-                    ? 'bg-emerald-500/[0.09]'
+                    ? 'bg-sky-400/[0.09]'
                     : isFocused
-                    ? 'bg-white/[0.035]'
+                    ? 'bg-white/[0.04]'
                     : 'bg-transparent'
                 }`}
               >
-                {/* Left subtle active indicator bar for next set */}
                 {isNextUp && !set.isCompleted && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-emerald-400"
+                    className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-gradient-to-b from-sky-400 to-violet-400"
                   />
                 )}
 
                 {/* Main Compact Single Row */}
                 <div
-                  onClick={() =>
-                    setFocusedSetId(isFocused ? null : set.id)
-                  }
-                  className="grid grid-cols-[34px_minmax(0,1fr)_74px_56px_44px] gap-x-2 items-center px-3.5 py-2"
+                  onClick={() => setFocusedSetId(isFocused ? null : set.id)}
+                  className="grid grid-cols-[34px_minmax(0,1fr)_74px_56px_44px] gap-x-2 items-center px-4 py-2"
                 >
                   {/* Col 1: Set index / Type Cycle Pill */}
                   <div
@@ -961,10 +955,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       className={`w-8 h-8 rounded-[10px] text-xs font-bold tabular-nums border flex items-center justify-center active:scale-90 transition cursor-pointer ${
                         set.setType === 'normal'
                           ? set.isCompleted
-                            ? 'bg-emerald-500/20 border-emerald-500/35 text-emerald-300'
+                            ? 'bg-sky-400/20 border-sky-400/35 text-sky-200'
                             : isFocused
-                            ? 'bg-white/[0.1] border-white/[0.18] text-white'
-                            : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                            ? 'bg-white/[0.12] border-white/[0.2] text-white'
+                            : 'bg-white/[0.05] border-white/[0.09] text-zinc-300'
                           : meta.color
                       }`}
                       title={`点击切换组类型 (当前: ${meta.label})`}
@@ -973,7 +967,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     </button>
                   </div>
 
-                  {/* Col 2: Previous Set Aligned (Tap to fill) + PR Badge */}
+                  {/* Col 2: Previous Set Aligned + PR Badge */}
                   <div
                     className="min-w-0 flex flex-col items-center justify-center"
                     onClick={(e) => e.stopPropagation()}
@@ -982,7 +976,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       <button
                         type="button"
                         onClick={handleApplyPrev}
-                        className="max-w-full truncate px-1.5 py-1 rounded-lg text-xs font-medium tabular-nums text-slate-400 hover:text-emerald-300 hover:bg-white/[0.05] active:scale-95 transition cursor-pointer"
+                        className="max-w-full truncate px-1.5 py-1 rounded-lg text-xs font-medium tabular-nums text-zinc-400 hover:text-sky-300 hover:bg-white/[0.06] active:scale-95 transition cursor-pointer"
                         title="轻点快速填入上次该组成绩"
                       >
                         {prevLabel}
@@ -993,7 +987,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                         onClick={() =>
                           setFocusedSetId(isFocused ? null : set.id)
                         }
-                        className="px-2 py-1 text-xs text-slate-600 cursor-pointer flex items-center gap-1"
+                        className="px-2 py-1 text-xs text-zinc-600 cursor-pointer flex items-center gap-1"
                         title="点击展开快捷微调"
                       >
                         <span>—</span>
@@ -1029,10 +1023,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       aria-label={`第 ${idx + 1} 组重量 (${set.unit})`}
                       className={`w-full h-10 rounded-xl text-center text-[15px] font-bold tabular-nums transition focus:outline-none ${
                         set.isCompleted
-                          ? 'bg-emerald-500/[0.08] text-emerald-100 focus:ring-1 focus:ring-emerald-400/60'
+                          ? 'bg-sky-400/[0.1] text-sky-100 focus:ring-1 focus:ring-sky-400/60'
                           : isFocused
-                          ? 'bg-white/[0.1] text-white ring-1 ring-emerald-500/45'
-                          : 'bg-white/[0.05] text-white hover:bg-white/[0.08]'
+                          ? 'bg-white/[0.11] text-white ring-1 ring-sky-400/50'
+                          : 'bg-white/[0.06] text-white hover:bg-white/[0.09]'
                       }`}
                     />
                   </div>
@@ -1056,15 +1050,15 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       aria-label={`第 ${idx + 1} 组次数`}
                       className={`w-full h-10 rounded-xl text-center text-[15px] font-bold tabular-nums transition focus:outline-none ${
                         set.isCompleted
-                          ? 'bg-emerald-500/[0.08] text-emerald-100 focus:ring-1 focus:ring-emerald-400/60'
+                          ? 'bg-sky-400/[0.1] text-sky-100 focus:ring-1 focus:ring-sky-400/60'
                           : isFocused
-                          ? 'bg-white/[0.1] text-white ring-1 ring-emerald-500/45'
-                          : 'bg-white/[0.05] text-white hover:bg-white/[0.08]'
+                          ? 'bg-white/[0.11] text-white ring-1 ring-sky-400/50'
+                          : 'bg-white/[0.06] text-white hover:bg-white/[0.09]'
                       }`}
                     />
                   </div>
 
-                  {/* Col 5: Thumb-Friendly Check Button (>=44px hit target) */}
+                  {/* Col 5: Thumb-Friendly Check Button */}
                   <div
                     className="flex items-center justify-center"
                     onClick={(e) => e.stopPropagation()}
@@ -1076,8 +1070,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       aria-pressed={set.isCompleted}
                       className={`w-11 h-10 min-h-[44px] rounded-xl flex items-center justify-center active:scale-90 transition-all cursor-pointer ${
                         set.isCompleted
-                          ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/30'
-                          : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-400 hover:text-white'
+                          ? 'bg-sky-500 text-white shadow-[0_4px_16px_rgba(14,165,233,0.4)]'
+                          : 'bg-white/[0.07] hover:bg-white/[0.14] text-zinc-400 hover:text-white'
                       }`}
                     >
                       <Check
@@ -1089,33 +1083,33 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                   </div>
                 </div>
 
-                {/* Focus-on-Active-Set Inline Quick Stepper & Safe Delete Toolbar */}
+                {/* Inline Quick Stepper & Safe Delete Toolbar */}
                 {isFocused && (
                   <div
-                    className="px-3.5 pb-2.5 pt-1 flex items-center justify-between gap-1.5 border-t border-white/[0.04] bg-black/20"
+                    className="px-4 pb-2.5 pt-1.5 flex items-center justify-between gap-1.5 border-t border-white/[0.05] bg-black/25"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {/* Weight Quick Adjuster */}
-                      <div className="inline-flex items-center rounded-xl bg-white/[0.05] border border-white/[0.07] p-0.5">
+                      <div className="inline-flex items-center rounded-xl bg-white/[0.06] border border-white/[0.09] p-0.5">
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepWeight(set, -stepDelta)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-slate-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-zinc-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label={`重量减少 ${stepDelta}`}
                         >
-                          <Minus className="w-3 h-3 text-slate-400" />
+                          <Minus className="w-3 h-3 text-zinc-400" />
                           <span>{stepDelta}</span>
                         </button>
-                        <span className="px-1 text-[10px] font-semibold text-slate-500 uppercase">
+                        <span className="px-1 text-[10px] font-semibold text-zinc-500 uppercase">
                           {set.unit}
                         </span>
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepWeight(set, stepDelta)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-emerald-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-sky-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label={`重量增加 ${stepDelta}`}
                         >
                           <Plus className="w-3 h-3" />
@@ -1124,25 +1118,25 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       </div>
 
                       {/* Reps Quick Adjuster */}
-                      <div className="inline-flex items-center rounded-xl bg-white/[0.05] border border-white/[0.07] p-0.5">
+                      <div className="inline-flex items-center rounded-xl bg-white/[0.06] border border-white/[0.09] p-0.5">
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepReps(set, -1)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-slate-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-zinc-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label="减少 1 次"
                         >
-                          <Minus className="w-3 h-3 text-slate-400" />
+                          <Minus className="w-3 h-3 text-zinc-400" />
                           <span>1</span>
                         </button>
-                        <span className="px-1 text-[10px] font-semibold text-slate-500">
+                        <span className="px-1 text-[10px] font-semibold text-zinc-500">
                           次
                         </span>
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepReps(set, 1)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-emerald-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-sky-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label="增加 1 次"
                         >
                           <Plus className="w-3 h-3" />
@@ -1156,7 +1150,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteSet(set)}
-                        className="h-8 px-2 rounded-lg text-rose-400/85 hover:text-rose-300 hover:bg-rose-500/12 text-[11px] font-semibold flex items-center gap-1 active:scale-95 transition cursor-pointer"
+                        className="h-8 px-2 rounded-lg text-rose-400/90 hover:text-rose-300 hover:bg-rose-500/15 text-[11px] font-semibold flex items-center gap-1 active:scale-95 transition cursor-pointer"
                         title="删除此组"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1165,7 +1159,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setFocusedSetId(null)}
-                        className="w-7 h-8 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-white/[0.06] flex items-center justify-center transition cursor-pointer"
+                        className="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer"
                         title="收起微调条"
                         aria-label="收起微调条"
                       >
@@ -1181,8 +1175,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
 
         {/* Exercise Overall 1~5 Star Completion Rating Bar */}
         {allSetsDone && (
-          <div className="mx-3.5 mt-2.5 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-300">
+          <div className="mx-4 mt-3 rounded-2xl bg-sky-400/[0.08] border border-sky-400/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-sky-200">
               全部完成 · 评估达成度
             </span>
             <div className="flex items-center gap-0.5">
@@ -1198,7 +1192,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     className={`p-1.5 rounded-lg active:scale-90 transition cursor-pointer ${
                       isActive
                         ? 'text-amber-400'
-                        : 'text-slate-600 hover:text-slate-400'
+                        : 'text-zinc-600 hover:text-zinc-400'
                     }`}
                   >
                     <Star
@@ -1218,36 +1212,39 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     : `${currentExerciseRating}星`}
                 </span>
               ) : (
-                <span className="ml-1 text-[11px] text-slate-500">评星</span>
+                <span className="ml-1 text-[11px] text-zinc-500">评星</span>
               )}
             </div>
           </div>
         )}
 
         {/* Footer: Add Set & Subtle Hint */}
-        <div className="p-3 pt-2.5 flex items-center gap-2">
+        <div className="p-3.5 pt-3 flex items-center gap-2">
           <button
             type="button"
             onClick={() => handleAddSet(exerciseId)}
-            className="flex-1 h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] active:scale-[0.99] text-xs font-semibold text-slate-300 hover:text-emerald-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
+            className="flex-1 h-10 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] active:scale-[0.99] text-xs font-semibold text-zinc-200 hover:text-sky-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>加一组</span>
           </button>
-          {exSets.length > 0 && !exSets.some((s) => s.id === resolvedFocusedSetId) && (
-            <button
-              type="button"
-              onClick={() => {
-                const target = exSets.find((s) => !s.isCompleted) || exSets[exSets.length - 1];
-                if (target) setFocusedSetId(target.id);
-              }}
-              className="h-10 px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] text-[11px] font-medium text-slate-500 hover:text-slate-300 flex items-center gap-1 transition cursor-pointer"
-              title="展开快捷微调与删组"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>微调</span>
-            </button>
-          )}
+          {exSets.length > 0 &&
+            !exSets.some((s) => s.id === resolvedFocusedSetId) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target =
+                    exSets.find((s) => !s.isCompleted) ||
+                    exSets[exSets.length - 1];
+                  if (target) setFocusedSetId(target.id);
+                }}
+                className="h-10 px-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.06] text-[11px] font-medium text-zinc-400 hover:text-zinc-200 flex items-center gap-1 transition cursor-pointer"
+                title="展开快捷微调与删组"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>微调</span>
+              </button>
+            )}
         </div>
       </article>
     );
@@ -1263,19 +1260,24 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
   });
 
   return (
-    <div className="space-y-3.5">
-      {/* Compact Sticky Session HUD */}
-      <div className="sticky top-sticky-header z-20 -mx-3 px-3 sm:mx-0 sm:px-0 py-2 bg-[#05070c]/88 backdrop-blur-xl sm:bg-transparent sm:backdrop-blur-none sm:py-0">
-        <div className="rounded-2xl bg-[#0d111a]/95 border border-white/[0.07] overflow-hidden shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
+    <div className="space-y-4">
+      {/* Compact Sticky Liquid Glass Session HUD */}
+      <div className="sticky top-sticky-header z-20 -mx-3 px-3 sm:mx-0 sm:px-0 py-1.5 sm:py-0">
+        <GlassCard
+          live
+          blur={8}
+          tint={0.68}
+          className="rounded-[24px] border border-white/[0.14] overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.5)]"
+        >
           {/* Thin Session Progress Bar */}
-          <div className="h-[2.5px] w-full bg-white/[0.05]">
+          <div className="h-[3px] w-full bg-white/[0.07]">
             <div
-              className="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300"
+              className="h-full bg-gradient-to-r from-sky-400 via-indigo-400 to-violet-400 transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
 
-          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
             {/* Title + Compact Live Metrics */}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -1284,54 +1286,55 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 </h2>
                 <button
                   type="button"
-                  onClick={handleDiscardWorkout}
-                  className="p-1 rounded-md text-slate-600 hover:text-rose-400 transition cursor-pointer shrink-0"
+                  onClick={() => setDiscardOpen(true)}
+                  className="p-1 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
                   title="放弃本次训练"
                   aria-label="放弃本次训练"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex items-center gap-3 text-[11px] font-medium text-slate-400 tabular-nums mt-0.5">
+              <div className="flex items-center gap-3 text-[11px] font-medium text-zinc-300 tabular-nums mt-0.5">
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-emerald-400/80" />
+                  <Clock className="w-3 h-3 text-sky-400" />
                   {formatDuration(elapsedSec)}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Layers className="w-3 h-3 text-sky-400/80" />
+                  <Layers className="w-3 h-3 text-violet-400" />
                   {completedCount}/{totalSetsCount} 组
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Flame className="w-3 h-3 text-amber-400/80" />
+                  <Flame className="w-3 h-3 text-amber-400" />
                   {totalVolKg} kg
                 </span>
               </div>
             </div>
 
-            {/* Primary Actions */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => pickerDialogRef.current?.showModal()}
-                className="h-9 px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.12] active:scale-95 text-xs font-semibold text-slate-100 flex items-center gap-1 transition cursor-pointer"
+            {/* Primary Actions (32px row) */}
+            <div className="flex items-center gap-2 shrink-0">
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<Plus />}
+                onClick={() => setPickerOpen(true)}
               >
-                <Plus className="w-3.5 h-3.5 text-emerald-400" />
-                <span>动作</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => finishDialogRef.current?.showModal()}
-                className="h-9 px-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs font-bold flex items-center gap-1 shadow-sm shadow-emerald-500/25 transition cursor-pointer"
+                动作
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-sky-500 text-white"
+                icon={<CheckCircle2 />}
+                onClick={() => setFinishOpen(true)}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>结课</span>
-              </button>
+                结课
+              </GlassButton>
             </div>
           </div>
 
           {/* Mobile Horizontal Quick-Jump Exercise Pill Rail */}
           {currentSession.exerciseOrder.length > 1 && (
-            <div className="md:hidden px-3 pb-2.5 pt-0.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-white/[0.04]">
+            <div className="md:hidden px-3.5 pb-2.5 pt-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-white/[0.06]">
               {currentSession.exerciseOrder.map((exId, idx) => {
                 const ex = exerciseMap.get(exId);
                 if (!ex) return null;
@@ -1348,14 +1351,14 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     onClick={() => scrollToExercise(exId)}
                     className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 border active:scale-95 transition cursor-pointer ${
                       exDone
-                        ? 'bg-emerald-500/12 border-emerald-500/25 text-emerald-300'
-                        : 'bg-white/[0.04] border-white/[0.06] text-slate-300'
+                        ? 'bg-sky-400/18 border-sky-400/35 text-sky-200'
+                        : 'bg-white/[0.06] border-white/[0.09] text-zinc-200'
                     }`}
                   >
                     <span className="truncate max-w-[96px]">
                       {idx + 1}. {ex.name}
                     </span>
-                    <span className="tabular-nums text-[10px] opacity-75">
+                    <span className="tabular-nums text-[10px] opacity-80">
                       {doneCnt}/{setsForEx.length}
                     </span>
                   </button>
@@ -1363,26 +1366,29 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               })}
             </div>
           )}
-        </div>
+        </GlassCard>
       </div>
 
       {/* Empty Exercise Prompt */}
       {currentSession.exerciseOrder.length === 0 ? (
-        <div className="rounded-[22px] bg-[#0d111a] border border-dashed border-white/[0.1] p-10 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-white/[0.04] text-slate-400 flex items-center justify-center mx-auto">
+        <div className="rounded-[26px] glass-panel border-dashed p-10 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-white/[0.06] text-zinc-300 flex items-center justify-center mx-auto">
             <Dumbbell className="w-6 h-6" />
           </div>
-          <div className="text-sm font-semibold text-slate-300">
+          <div className="text-sm font-semibold text-zinc-200">
             尚未添加训练动作
           </div>
-          <button
-            type="button"
-            onClick={() => pickerDialogRef.current?.showModal()}
-            className="touch-target px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>选择第一个动作</span>
-          </button>
+          <div className="flex justify-center">
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-sky-500 text-white"
+              icon={<Plus />}
+              onClick={() => setPickerOpen(true)}
+            >
+              选择第一个动作
+            </GlassButton>
+          </div>
         </div>
       ) : (
         <>
@@ -1395,8 +1401,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
 
           {/* iPad / Desktop Master-Detail Split Layout */}
           <div className="hidden md:grid md:grid-cols-12 gap-5 items-start">
-            <aside className="col-span-4 rounded-[22px] bg-[#0d111a] border border-white/[0.06] p-3 space-y-1 sticky top-36">
-              <div className="text-[11px] font-semibold text-slate-500 px-2.5 py-1.5 flex items-center justify-between">
+            <aside className="col-span-4 rounded-[26px] glass-panel p-3.5 space-y-1 sticky top-40">
+              <div className="text-[11px] font-semibold text-zinc-400 px-2.5 py-1.5 flex items-center justify-between">
                 <span>本场训练动作</span>
                 <span className="tabular-nums">
                   {currentSession.exerciseOrder.length} 项
@@ -1417,10 +1423,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     key={exId}
                     type="button"
                     onClick={() => setSelectedExerciseId(exId)}
-                    className={`touch-target w-full px-3 py-2.5 rounded-xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${
+                    className={`touch-target w-full px-3 py-2.5 rounded-2xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${
                       isSelected
-                        ? 'bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 font-bold'
-                        : 'text-slate-300 hover:bg-white/[0.04] border border-transparent'
+                        ? 'bg-sky-500/18 text-sky-200 border border-sky-400/35 font-bold'
+                        : 'text-zinc-300 hover:bg-white/[0.06] border border-transparent'
                     }`}
                   >
                     <span className="text-xs truncate">
@@ -1429,8 +1435,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     <span
                       className={`text-[11px] tabular-nums shrink-0 px-1.5 py-0.5 rounded-md ${
                         exDone
-                          ? 'bg-emerald-500/20 text-emerald-300 font-semibold'
-                          : 'text-slate-500'
+                          ? 'bg-sky-400/20 text-sky-200 font-semibold'
+                          : 'text-zinc-500'
                       }`}
                     >
                       {doneCnt}/{setsForEx.length}
@@ -1449,174 +1455,196 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
         </>
       )}
 
-      {/* Native Dialog 1: Exercise Picker (iOS Bottom Sheet on mobile) */}
-      <dialog
-        ref={pickerDialogRef}
-        {...({ closedby: 'any' } as React.DialogHTMLAttributes<HTMLDialogElement>)}
-        aria-labelledby="picker-dialog-title"
-        className="sheet-dialog rounded-t-[26px] sm:rounded-[24px] bg-[#101520] text-slate-100 border border-white/[0.1] p-4 shadow-2xl"
-      >
-        <div className="w-10 h-1 rounded-full bg-white/[0.16] mx-auto mb-3 sm:hidden" />
-        <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
-          <h3 id="picker-dialog-title" className="text-[15px] font-bold text-white">
-            添加训练动作
-          </h3>
-          <button
-            type="button"
-            onClick={() => pickerDialogRef.current?.close()}
-            className="w-8 h-8 rounded-full bg-white/[0.06] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+      {/* Liquid Glass Dialog 1: Exercise Picker */}
+      <GlassDialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <GlassDialogContent className="w-[min(34rem,calc(100%-2rem))] max-h-[82dvh]">
+          <GlassDialogTitle>添加训练动作</GlassDialogTitle>
+          <GlassDialogDescription>
+            搜索或按肌群筛选，点击动作立即加入当前训练。
+          </GlassDialogDescription>
 
-        <div className="my-3 space-y-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              value={pickerSearch}
-              onChange={(e) => setPickerSearch(e.target.value)}
-              placeholder="搜索动作名称..."
-              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
-            />
+          <div className="space-y-2.5 text-left">
+            <div className="relative">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3 pointer-events-none" />
+              <input
+                type="text"
+                value={pickerSearch}
+                onChange={(e) => setPickerSearch(e.target.value)}
+                placeholder="搜索动作名称..."
+                className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
+              />
+            </div>
+
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {(
+                ['all', 'chest', 'back', 'legs', 'shoulders', 'arms', 'core'] as const
+              ).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setPickerMuscle(m)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
+                    pickerMuscle === m
+                      ? 'bg-sky-500 text-white'
+                      : 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]'
+                  }`}
+                >
+                  {m === 'all' ? '全部' : MUSCLE_LABELS[m]}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {(
-              ['all', 'chest', 'back', 'legs', 'shoulders', 'arms', 'core'] as const
-            ).map((m) => (
+          <div className="min-h-0 flex-1 max-h-[45dvh] overflow-y-auto divide-y divide-white/[0.06] text-left">
+            {filteredExercises.map((ex) => (
               <button
-                key={m}
+                key={ex.id}
                 type="button"
-                onClick={() => setPickerMuscle(m)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
-                  pickerMuscle === m
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.1]'
-                }`}
+                onClick={() => handleAddExerciseToSession(ex)}
+                className="w-full py-3 px-2.5 text-left hover:bg-white/[0.06] flex items-center justify-between rounded-xl transition cursor-pointer"
               >
-                {m === 'all' ? '全部' : MUSCLE_LABELS[m]}
+                <div>
+                  <div className="text-sm font-semibold text-white">{ex.name}</div>
+                  <div className="text-[11px] text-zinc-400 mt-0.5">
+                    {MUSCLE_LABELS[ex.primaryMuscle]} ·{' '}
+                    {EQUIPMENT_LABELS[ex.equipment]}
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-sky-400/15 border border-sky-400/30 text-sky-300 text-xs font-bold">
+                  + 添加
+                </span>
               </button>
             ))}
           </div>
-        </div>
 
-        <div className="max-h-[55dvh] sm:max-h-72 overflow-y-auto divide-y divide-white/[0.05]">
-          {filteredExercises.map((ex) => (
-            <button
-              key={ex.id}
-              type="button"
-              onClick={() => handleAddExerciseToSession(ex)}
-              className="w-full py-3 px-2 text-left hover:bg-white/[0.04] active:bg-white/[0.07] flex items-center justify-between rounded-xl transition cursor-pointer"
-            >
+          <GlassDialogFooter>
+            <GlassDialogClose>关闭</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Liquid Glass Dialog 2: Finish Workout with GlassSlideToConfirm */}
+      <GlassDialog open={finishOpen} onOpenChange={setFinishOpen}>
+        <GlassDialogContent className="w-[min(30rem,calc(100%-2rem))]">
+          <GlassDialogTitle>完成今日训练</GlassDialogTitle>
+          <GlassDialogDescription>
+            确认本场训练摘要，向右滑动滑块即可保存打卡记录。
+          </GlassDialogDescription>
+
+          <div className="space-y-3.5 text-left">
+            <div className="grid grid-cols-3 gap-2 text-center bg-white/[0.05] p-3.5 rounded-2xl border border-white/[0.09]">
               <div>
-                <div className="text-sm font-semibold text-white">{ex.name}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  {MUSCLE_LABELS[ex.primaryMuscle]} ·{' '}
-                  {EQUIPMENT_LABELS[ex.equipment]}
+                <div className="text-[11px] text-zinc-400">总用时</div>
+                <div className="text-[15px] font-bold text-white tabular-nums mt-0.5">
+                  {formatDuration(elapsedSec)}
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-400 text-xs font-bold">
-                + 添加
-              </span>
-            </button>
-          ))}
-        </div>
-      </dialog>
-
-      {/* Native Dialog 2: Finish Workout Confirmation */}
-      <dialog
-        ref={finishDialogRef}
-        {...({ closedby: 'any' } as React.DialogHTMLAttributes<HTMLDialogElement>)}
-        aria-labelledby="finish-dialog-title"
-        className="sheet-dialog rounded-t-[26px] sm:rounded-[24px] bg-[#101520] text-slate-100 border border-white/[0.1] p-5 shadow-2xl"
-      >
-        <div className="w-10 h-1 rounded-full bg-white/[0.16] mx-auto mb-3 sm:hidden" />
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3
-              id="finish-dialog-title"
-              className="text-base font-bold text-white"
-            >
-              完成今日训练
-            </h3>
-            <button
-              type="button"
-              onClick={() => finishDialogRef.current?.close()}
-              className="w-8 h-8 rounded-full bg-white/[0.06] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 text-center bg-white/[0.03] p-3.5 rounded-2xl border border-white/[0.06]">
-            <div>
-              <div className="text-[11px] text-slate-500">总用时</div>
-              <div className="text-[15px] font-bold text-white tabular-nums mt-0.5">
-                {formatDuration(elapsedSec)}
+              <div>
+                <div className="text-[11px] text-zinc-400">完成组数</div>
+                <div className="text-[15px] font-bold text-sky-300 tabular-nums mt-0.5">
+                  {completedCount} 组
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-zinc-400">总容量</div>
+                <div className="text-[15px] font-bold text-white tabular-nums mt-0.5">
+                  {totalVolKg} kg
+                </div>
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-slate-500">完成组数</div>
-              <div className="text-[15px] font-bold text-emerald-400 tabular-nums mt-0.5">
-                {completedCount} 组
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-slate-500">总容量</div>
-              <div className="text-[15px] font-bold text-white tabular-nums mt-0.5">
-                {totalVolKg} kg
-              </div>
-            </div>
-          </div>
 
-          {routineHasChanged && associatedRoutine && (
-            <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={syncBackToRoutine}
-                onChange={(e) => setSyncBackToRoutine(e.target.checked)}
-                className="mt-0.5 rounded"
+            {routineHasChanged && associatedRoutine && (
+              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-sky-400/10 border border-sky-400/25 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncBackToRoutine}
+                  onChange={(e) => setSyncBackToRoutine(e.target.checked)}
+                  className="mt-0.5 rounded"
+                />
+                <span className="text-xs text-sky-100 leading-relaxed">
+                  将本次训练的动作顺序与组数变更同步更新回计划模板
+                  <strong className="text-white">「{associatedRoutine.name}」</strong>
+                </span>
+              </label>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                训练感悟总结（可选）
+              </label>
+              <textarea
+                rows={2}
+                value={feelingInput}
+                onChange={(e) => setFeelingInput(e.target.value)}
+                placeholder="例如：器械宽距高位下拉变轻松了呢！"
+                className="w-full rounded-2xl bg-white/[0.06] border border-white/[0.1] p-3 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
               />
-              <span className="text-xs text-emerald-200/95 leading-relaxed">
-                将本次训练的动作顺序与组数变更同步更新回计划模板
-                <strong className="text-white">「{associatedRoutine.name}」</strong>
-              </span>
-            </label>
-          )}
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-              训练感悟总结 (可选)
-            </label>
-            <textarea
-              rows={2}
-              value={feelingInput}
-              onChange={(e) => setFeelingInput(e.target.value)}
-              placeholder="例如：器械宽距高位下拉变轻松了呢！"
-              className="w-full rounded-2xl bg-white/[0.04] border border-white/[0.08] p-3 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
-            />
+            <div className="pt-1">
+              <GlassSlideToConfirm
+                size="sm"
+                pendingLabel="正在保存"
+                successLabel="已保存"
+                fillClassName="bg-sky-500/35"
+                onConfirm={handleFinishWorkout}
+              >
+                滑动完成今日训练
+              </GlassSlideToConfirm>
+            </div>
           </div>
 
-          <div className="flex gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => finishDialogRef.current?.close()}
-              className="touch-target flex-1 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-slate-300 transition cursor-pointer"
+          <GlassDialogFooter>
+            <GlassDialogClose>继续训练</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Alert Dialog: Discard Workout */}
+      <GlassDialog alert open={discardOpen} onOpenChange={setDiscardOpen}>
+        <GlassDialogContent>
+          <GlassDialogTitle>放弃本次未完成的训练？</GlassDialogTitle>
+          <GlassDialogDescription>
+            放弃后本场已打卡的组数将被清除，无法恢复。
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>继续训练</GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={handleConfirmDiscardWorkout}>
+              放弃训练
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Alert Dialog: Remove Completed Exercise */}
+      <GlassDialog
+        alert
+        open={Boolean(removeExTarget)}
+        onOpenChange={(open) => {
+          if (!open) setRemoveExTarget(null);
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>移除「{removeExTarget?.name}」？</GlassDialogTitle>
+          <GlassDialogDescription>
+            该动作已有已完成组数，移除后本次训练中该动作的记录将被删除。
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              onClick={async () => {
+                if (!removeExTarget) return;
+                const target = removeExTarget;
+                setRemoveExTarget(null);
+                await executeRemoveExercise(target.id);
+              }}
             >
-              继续训练
-            </button>
-            <button
-              type="button"
-              onClick={handleFinishWorkout}
-              className="touch-target flex-[1.4] py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-500/20 transition cursor-pointer"
-            >
-              保存记录
-            </button>
-          </div>
-        </div>
-      </dialog>
+              移除动作
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   );
 };

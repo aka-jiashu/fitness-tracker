@@ -1,6 +1,13 @@
 import React from 'react';
-import { Timer, SkipForward, Flame } from 'lucide-react';
+import { Timer, SkipForward, Flame, Minus, Plus } from 'lucide-react';
 import { formatDuration } from '../utils/fitnessUtils';
+import {
+  GlassCard,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from '@/components/liquid-glass';
 
 interface FloatingRestTimerProps {
   remainingSeconds: number;
@@ -30,35 +37,38 @@ export const FloatingRestTimer: React.FC<FloatingRestTimerProps> = ({
 
   return (
     <div
-      className="fixed left-3 right-3 md:left-auto md:right-6 md:w-[376px] bottom-safe-float z-40"
+      className="fixed left-3 right-3 md:left-auto md:right-6 md:w-[400px] bottom-safe-float z-40"
       role="region"
       aria-label="组间休息计时器"
     >
-      <div
-        className={`relative overflow-hidden rounded-full backdrop-blur-2xl shadow-[0_12px_40px_rgba(0,0,0,0.65)] border transition-colors ${
-          isFinished
-            ? 'bg-[#1a150b]/92 border-amber-400/40'
-            : 'bg-[#101622]/92 border-white/[0.12]'
+      <GlassCard
+        live
+        blur={8}
+        tint={0.66}
+        className={`relative overflow-hidden rounded-[28px] border shadow-[0_18px_48px_rgba(0,0,0,0.62)] ${
+          isFinished ? 'border-amber-400/40' : 'border-white/[0.14]'
         }`}
       >
         {/* Subtle bottom progress track */}
-        <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-white/[0.06]">
+        <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-white/[0.08]">
           <div
             className={`h-full transition-all duration-300 ease-linear ${
-              isFinished ? 'bg-amber-400' : 'bg-emerald-400'
+              isFinished
+                ? 'bg-gradient-to-r from-amber-400 to-orange-400'
+                : 'bg-gradient-to-r from-sky-400 via-indigo-400 to-violet-400'
             }`}
             style={{ width: `${progress}%` }}
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 pl-2.5 pr-2 py-1.5">
+        <div className="flex items-center justify-between gap-2 px-3 py-2">
           {/* Left: Indicator + Countdown + Exercise */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border ${
                 isFinished
-                  ? 'bg-amber-400/20 text-amber-300 animate-pulse'
-                  : 'bg-emerald-500/15 text-emerald-400'
+                  ? 'bg-amber-400/20 border-amber-400/35 text-amber-300 animate-pulse'
+                  : 'bg-sky-400/15 border-sky-400/30 text-sky-300'
               }`}
             >
               {isFinished ? (
@@ -76,46 +86,51 @@ export const FloatingRestTimer: React.FC<FloatingRestTimerProps> = ({
                 >
                   {formatDuration(remainingSeconds)}
                 </span>
-                <span className="text-[11px] font-medium text-slate-400 truncate max-w-[92px] sm:max-w-[120px]">
+                <span className="text-[11px] font-medium text-zinc-400 truncate max-w-[96px] sm:max-w-[128px]">
                   {isFinished ? '开下一组' : exerciseName || '休息中'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Right: Thumb-friendly compact pill controls */}
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => onAdjustSeconds(-15)}
-              className="h-9 px-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] active:scale-95 text-slate-200 text-xs font-semibold tabular-nums transition cursor-pointer"
-              aria-label="减少 15 秒"
+          {/* Right: 32px Liquid Glass Controls */}
+          <div className="flex items-center gap-2 shrink-0">
+            <GlassButtonGroup
+              aria-label="调整休息时间"
+              size="sm"
+              material="clear"
             >
-              -15s
-            </button>
-            <button
-              type="button"
-              onClick={() => onAdjustSeconds(30)}
-              className="h-9 px-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] active:scale-95 text-slate-200 text-xs font-semibold tabular-nums transition cursor-pointer"
-              aria-label="增加 30 秒"
-            >
-              +30s
-            </button>
-            <button
-              type="button"
+              <GlassButtonGroupItem
+                aria-label="减少 15 秒"
+                onClick={() => onAdjustSeconds(-15)}
+              >
+                <Minus />
+              </GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassButtonGroupItem
+                aria-label="增加 30 秒"
+                onClick={() => onAdjustSeconds(30)}
+              >
+                <Plus />
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
+
+            <GlassButton
+              size="sm"
+              material="tinted"
+              icon={<SkipForward />}
               onClick={onSkip}
-              className={`h-9 px-3 rounded-full font-bold text-xs flex items-center gap-1 active:scale-95 transition cursor-pointer ${
+              className={
                 isFinished
-                  ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-              }`}
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-sky-500 text-white'
+              }
             >
-              <SkipForward className="w-3.5 h-3.5" />
-              <span>{isFinished ? '好' : '跳过'}</span>
-            </button>
+              {isFinished ? '开始' : '跳过'}
+            </GlassButton>
           </div>
         </div>
-      </div>
+      </GlassCard>
     </div>
   );
 };

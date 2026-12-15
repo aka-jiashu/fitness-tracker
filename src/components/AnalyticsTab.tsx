@@ -32,13 +32,28 @@ import {
 } from '../db/database';
 import { BackupPayload, BodyMetric, Exercise, WorkoutSet } from '../types/fitness';
 import { calculateSetVolumeKg, formatDuration } from '../utils/fitnessUtils';
+import {
+  GlassButton,
+  GlassCard,
+  GlassSlideToConfirm,
+  GlassTabs,
+} from '@/components/liquid-glass';
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogClose,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 
 const VOLUME_MUSCLE_SERIES = [
-  { key: 'chest', label: '胸部', color: '#10b981' },
-  { key: 'back', label: '背部', color: '#0ea5e9' },
+  { key: 'chest', label: '胸部', color: '#38bdf8' },
+  { key: 'back', label: '背部', color: '#818cf8' },
   { key: 'legs', label: '臀腿', color: '#f59e0b' },
-  { key: 'shoulders', label: '肩部', color: '#a855f7' },
-  { key: 'arms', label: '手臂', color: '#f43f5e' },
+  { key: 'shoulders', label: '肩部', color: '#c084fc' },
+  { key: 'arms', label: '手臂', color: '#fb7185' },
 ] as const;
 
 type VolumeMuscleKey = (typeof VOLUME_MUSCLE_SERIES)[number]['key'];
@@ -55,9 +70,6 @@ interface VolumeChartDataPoint {
   arms?: number;
 }
 
-/**
- * 将同动作下的连续相同重量×次数的组聚合为易读格式 (如 35lb×12×2)
- */
 function summarizeSetsReadable(sets: WorkoutSet[]): string {
   if (sets.length === 0) return '';
   const groups: Array<{ w: number; u: string; r: number; c: number; skip?: boolean }> = [];
@@ -116,12 +128,12 @@ export const AnalyticsTab: React.FC = () => {
     shoulders: true,
     arms: true,
   });
-  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
-    null
-  );
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [weightInput, setWeightInput] = useState('');
   const [bodyFatInput, setBodyFatInput] = useState('');
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [sampleDialogOpen, setSampleDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const exerciseMap = React.useMemo(() => {
@@ -156,7 +168,6 @@ export const AnalyticsTab: React.FC = () => {
     ) / 10;
   const latestMetric = bodyMetrics[bodyMetrics.length - 1];
 
-  // Volume trend data by primary muscle group (chronological, up to last 30 sessions)
   const volumeChartData: VolumeChartDataPoint[] = React.useMemo(() => {
     return [...sessions]
       .reverse()
@@ -193,20 +204,12 @@ export const AnalyticsTab: React.FC = () => {
           fullDate,
           sessionName: s.name,
           totalVolumeKg: s.totalVolumeKg,
-          chest:
-            muscleVolumes.chest > 0
-              ? Math.round(muscleVolumes.chest)
-              : undefined,
-          back:
-            muscleVolumes.back > 0 ? Math.round(muscleVolumes.back) : undefined,
-          legs:
-            muscleVolumes.legs > 0 ? Math.round(muscleVolumes.legs) : undefined,
+          chest: muscleVolumes.chest > 0 ? Math.round(muscleVolumes.chest) : undefined,
+          back: muscleVolumes.back > 0 ? Math.round(muscleVolumes.back) : undefined,
+          legs: muscleVolumes.legs > 0 ? Math.round(muscleVolumes.legs) : undefined,
           shoulders:
-            muscleVolumes.shoulders > 0
-              ? Math.round(muscleVolumes.shoulders)
-              : undefined,
-          arms:
-            muscleVolumes.arms > 0 ? Math.round(muscleVolumes.arms) : undefined,
+            muscleVolumes.shoulders > 0 ? Math.round(muscleVolumes.shoulders) : undefined,
+          arms: muscleVolumes.arms > 0 ? Math.round(muscleVolumes.arms) : undefined,
         };
       });
   }, [sessions, setsBySessionMap, exerciseObjMap]);
@@ -219,7 +222,6 @@ export const AnalyticsTab: React.FC = () => {
     });
   };
 
-  // Weight trend data
   const weightChartData = bodyMetrics.slice(-15).map((bm) => ({
     date: bm.date.slice(5),
     value: bm.weightKg || 0,
@@ -244,20 +246,18 @@ export const AnalyticsTab: React.FC = () => {
     setWeightInput('');
     setBodyFatInput('');
     setChartMode('weight');
-    setStatusMessage('已记录今日体重体征');
-    setTimeout(() => setStatusMessage(null), 2500);
+    toast.success('已记录今日体重体征');
   };
 
-  const handleDeleteSession = async (sessionId: string, name: string) => {
-    if (!window.confirm(`确定删除训练记录「${name}」吗？`)) return;
-    await db.transaction(
-      'rw',
-      [db.workoutSessions, db.workoutSets],
-      async () => {
-        await db.workoutSets.where('sessionId').equals(sessionId).delete();
-        await db.workoutSessions.delete(sessionId);
-      }
-    );
+  const handleConfirmDeleteSession = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    await db.transaction('rw', [db.workoutSessions, db.workoutSets], async () => {
+      await db.workoutSets.where('sessionId').equals(target.id).delete();
+      await db.workoutSessions.delete(target.id);
+    });
+    setDeleteTarget(null);
+    toast.success(`已删除「${target.name}」`);
   };
 
   const handleExportBackup = async () => {
@@ -271,8 +271,7 @@ export const AnalyticsTab: React.FC = () => {
     a.download = `fitness-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMessage('JSON 备份已导出');
-    setTimeout(() => setStatusMessage(null), 2500);
+    toast.success('JSON 备份已导出');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -282,119 +281,91 @@ export const AnalyticsTab: React.FC = () => {
       const text = await file.text();
       const json = JSON.parse(text) as BackupPayload;
       const res = await importBackupJson(json, 'merge');
-      setStatusMessage(`成功导入 ${res.importedSessions} 场训练记录`);
+      toast.success(`成功导入 ${res.importedSessions} 场训练记录`);
     } catch (err) {
-      setStatusMessage(
-        err instanceof Error ? err.message : '导入失败，请检查 JSON 文件'
-      );
+      toast.error(err instanceof Error ? err.message : '导入失败，请检查 JSON 文件');
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
-      setTimeout(() => setStatusMessage(null), 3500);
     }
   };
 
-  const handleImportSampleData = async () => {
-    if (
-      sessions.length > 0 &&
-      !window.confirm('是否将内置的 39 场示例锻炼记录导入合并到当前数据中？')
-    ) {
-      return;
-    }
+  const runImportSampleData = async () => {
     const res = await importSampleWorkoutData();
-    setStatusMessage(
-      `成功导入 ${res.importedSessions} 场示例训练记录（共 ${res.importedSets} 组）`
-    );
-    setTimeout(() => setStatusMessage(null), 3000);
+    setSampleDialogOpen(false);
+    toast.success(`成功导入 ${res.importedSessions} 场示例训练记录（共 ${res.importedSets} 组）`);
   };
 
-  const handleResetAll = async () => {
-    if (
-      !window.confirm(
-        '确定重置为初始状态吗？这会清空所有训练记录与体重数据，仅保留 4 套分部位训练计划。'
-      )
-    ) {
-      return;
+  const handleClickImportSample = () => {
+    if (sessions.length > 0) {
+      setSampleDialogOpen(true);
+    } else {
+      void runImportSampleData();
     }
+  };
+
+  const handleConfirmResetAll = async () => {
     await resetToFactoryDefaults();
-    setStatusMessage('已清空记录并恢复 4 套初始部位训练计划');
-    setTimeout(() => setStatusMessage(null), 2500);
+    setResetDialogOpen(false);
+    toast.success('已清空记录并恢复 4 套初始部位训练计划');
   };
 
   return (
     <div className="max-w-4xl mx-auto space-y-4">
-      {statusMessage && (
-        <div className="rounded-2xl bg-emerald-500/12 border border-emerald-500/30 px-4 py-2.5 text-xs font-semibold text-emerald-300">
-          {statusMessage}
-        </div>
-      )}
-
-      {/* Top 3 Summary KPIs */}
-      <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5">
-          <div className="text-[11px] font-medium text-slate-500">累计打卡</div>
-          <div className="text-[20px] font-bold tabular-nums text-white mt-0.5 leading-tight">
-            {totalWorkouts}
-            <span className="text-[11px] font-normal text-slate-500 ml-1">场</span>
-          </div>
-        </div>
-        <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5">
-          <div className="text-[11px] font-medium text-slate-500">累计容量</div>
-          <div className="text-[20px] font-bold tabular-nums text-emerald-400 mt-0.5 leading-tight">
-            {totalVolumeTons}
-            <span className="text-[11px] font-normal text-slate-500 ml-1">吨</span>
-          </div>
-        </div>
-        <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5">
-          <div className="text-[11px] font-medium text-slate-500">最新体重</div>
-          <div className="text-[20px] font-bold tabular-nums text-white mt-0.5 leading-tight truncate">
-            {latestMetric?.weightKg ?? '--'}
-            <span className="text-[11px] font-normal text-slate-500 ml-0.5">
-              kg
-              {latestMetric?.bodyFatRate ? `·${latestMetric.bodyFatRate}%` : ''}
-            </span>
-          </div>
+      {/* Top 3 Liquid Glass KPI Widgets over Aurora Swatch */}
+      <div className="rounded-[26px] glass-stage-blue p-2.5 border border-white/[0.08]">
+        <div className="grid grid-cols-3 gap-2.5">
+          <GlassCard blur={4} tint={0.55} className="rounded-[20px] p-3.5 border border-white/[0.12]">
+            <div className="text-[11px] font-medium text-zinc-400">累计打卡</div>
+            <div className="text-[20px] font-bold tabular-nums text-white mt-0.5 leading-tight">
+              {totalWorkouts}
+              <span className="text-[11px] font-normal text-zinc-400 ml-1">场</span>
+            </div>
+          </GlassCard>
+          <GlassCard blur={4} tint={0.55} className="rounded-[20px] p-3.5 border border-white/[0.12]">
+            <div className="text-[11px] font-medium text-zinc-400">累计容量</div>
+            <div className="text-[20px] font-bold tabular-nums text-sky-300 mt-0.5 leading-tight">
+              {totalVolumeTons}
+              <span className="text-[11px] font-normal text-zinc-400 ml-1">吨</span>
+            </div>
+          </GlassCard>
+          <GlassCard blur={4} tint={0.55} className="rounded-[20px] p-3.5 border border-white/[0.12]">
+            <div className="text-[11px] font-medium text-zinc-400">最新体重</div>
+            <div className="text-[20px] font-bold tabular-nums text-white mt-0.5 leading-tight truncate">
+              {latestMetric?.weightKg ?? '--'}
+              <span className="text-[11px] font-normal text-zinc-400 ml-0.5">
+                kg
+                {latestMetric?.bodyFatRate ? `·${latestMetric.bodyFatRate}%` : ''}
+              </span>
+            </div>
+          </GlassCard>
         </div>
       </div>
 
       {/* Dual-Mode Trend Chart + Quick Weight Entry */}
-      <div className="rounded-[22px] bg-[#0d111a] border border-white/[0.06] p-4 space-y-3.5">
+      <div className="rounded-[26px] glass-panel p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-[14px] font-bold text-white truncate">
-              {chartMode === 'volume'
-                ? '分部位容量趋势 (kg)'
-                : '体重变化走势 (kg)'}
+            <h2 className="text-[15px] font-bold text-white truncate">
+              {chartMode === 'volume' ? '分部位容量趋势 (kg)' : '体重变化走势 (kg)'}
             </h2>
             {chartMode === 'volume' && (
-              <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+              <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
                 跨场次连续连线 · 点击图例筛选
               </p>
             )}
           </div>
-          <div className="flex items-center gap-0.5 bg-white/[0.04] p-0.5 rounded-full border border-white/[0.06] shrink-0">
-            <button
-              type="button"
-              onClick={() => setChartMode('volume')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                chartMode === 'volume'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              容量
-            </button>
-            <button
-              type="button"
-              onClick={() => setChartMode('weight')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                chartMode === 'weight'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              体重
-            </button>
-          </div>
+          <GlassTabs
+            aria-label="图表模式"
+            size="sm"
+            value={chartMode}
+            onValueChange={setChartMode}
+            options={[
+              { value: 'volume', label: '容量' },
+              { value: 'weight', label: '体重' },
+            ]}
+            highlightClassName="bg-white/20 dark:bg-white/[0.16]"
+            className="border border-white/[0.09] bg-white/[0.05] dark:bg-white/[0.05] shrink-0"
+          />
         </div>
 
         {/* Muscle Group Interactive Legend */}
@@ -410,14 +381,14 @@ export const AnalyticsTab: React.FC = () => {
                   aria-pressed={active}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1.5 border transition cursor-pointer ${
                     active
-                      ? 'bg-white/[0.06] border-white/[0.12] text-slate-100'
-                      : 'bg-transparent border-white/[0.05] text-slate-500 opacity-50'
+                      ? 'bg-white/[0.08] border-white/[0.14] text-zinc-100'
+                      : 'bg-transparent border-white/[0.05] text-zinc-500 opacity-50'
                   }`}
                 >
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{
-                      backgroundColor: active ? series.color : '#475569',
+                      backgroundColor: active ? series.color : '#52525b',
                     }}
                   />
                   <span>{series.label}</span>
@@ -436,7 +407,7 @@ export const AnalyticsTab: React.FC = () => {
                     arms: true,
                   })
                 }
-                className="px-2 py-1 rounded-full text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                className="px-2 py-1 rounded-full text-[11px] font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
               >
                 全显
               </button>
@@ -455,13 +426,13 @@ export const AnalyticsTab: React.FC = () => {
                 />
                 <XAxis
                   dataKey="date"
-                  stroke="#64748b"
+                  stroke="#71717a"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  stroke="#64748b"
+                  stroke="#71717a"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
@@ -470,11 +441,8 @@ export const AnalyticsTab: React.FC = () => {
                 />
                 <Tooltip
                   content={({ active, payload }) => {
-                    if (!active || !payload || payload.length === 0) {
-                      return null;
-                    }
-                    const point = payload[0]
-                      ?.payload as VolumeChartDataPoint | undefined;
+                    if (!active || !payload || payload.length === 0) return null;
+                    const point = payload[0]?.payload as VolumeChartDataPoint | undefined;
                     if (!point) return null;
 
                     const activeItems = VOLUME_MUSCLE_SERIES.filter(
@@ -485,12 +453,10 @@ export const AnalyticsTab: React.FC = () => {
                     );
 
                     return (
-                      <div className="rounded-2xl bg-[#0d111a]/95 backdrop-blur-xl border border-white/[0.12] px-3 py-2.5 shadow-2xl text-xs space-y-1.5">
+                      <div className="rounded-2xl bg-[#101420]/95 backdrop-blur-xl border border-white/[0.14] px-3 py-2.5 shadow-2xl text-xs space-y-1.5">
                         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-1">
-                          <span className="font-bold text-white">
-                            {point.sessionName}
-                          </span>
-                          <span className="tabular-nums text-[11px] text-slate-400">
+                          <span className="font-bold text-white">{point.sessionName}</span>
+                          <span className="tabular-nums text-[11px] text-zinc-400">
                             {point.fullDate}
                           </span>
                         </div>
@@ -501,7 +467,7 @@ export const AnalyticsTab: React.FC = () => {
                                 key={item.key}
                                 className="flex items-center justify-between gap-4"
                               >
-                                <span className="flex items-center gap-1.5 text-slate-300">
+                                <span className="flex items-center gap-1.5 text-zinc-300">
                                   <span
                                     className="w-2 h-2 rounded-full"
                                     style={{ backgroundColor: item.color }}
@@ -515,13 +481,13 @@ export const AnalyticsTab: React.FC = () => {
                             ))}
                           </div>
                         ) : (
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-zinc-400">
                             本场主要为已隐藏部位训练
                           </div>
                         )}
-                        <div className="pt-1 border-t border-white/[0.08] flex items-center justify-between gap-4 text-[11px] text-slate-400">
+                        <div className="pt-1 border-t border-white/[0.08] flex items-center justify-between gap-4 text-[11px] text-zinc-400">
                           <span>当场总容量</span>
-                          <span className="tabular-nums font-bold text-slate-200">
+                          <span className="tabular-nums font-bold text-zinc-200">
                             {point.totalVolumeKg} kg
                           </span>
                         </div>
@@ -543,7 +509,7 @@ export const AnalyticsTab: React.FC = () => {
                       activeDot={{
                         r: 5,
                         fill: series.color,
-                        stroke: '#0d111a',
+                        stroke: '#0e1118',
                         strokeWidth: 2,
                       }}
                     />
@@ -554,8 +520,8 @@ export const AnalyticsTab: React.FC = () => {
               <AreaChart data={weightChartData}>
                 <defs>
                   <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.38} />
+                    <stop offset="95%" stopColor="#818cf8" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
@@ -565,13 +531,13 @@ export const AnalyticsTab: React.FC = () => {
                 />
                 <XAxis
                   dataKey="date"
-                  stroke="#64748b"
+                  stroke="#71717a"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  stroke="#64748b"
+                  stroke="#71717a"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
@@ -580,8 +546,8 @@ export const AnalyticsTab: React.FC = () => {
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0d111a',
-                    borderColor: 'rgba(255,255,255,0.12)',
+                    backgroundColor: '#101420',
+                    borderColor: 'rgba(255,255,255,0.14)',
                     borderRadius: '1rem',
                     fontSize: '12px',
                   }}
@@ -590,7 +556,7 @@ export const AnalyticsTab: React.FC = () => {
                   type="monotone"
                   dataKey="value"
                   name="体重 (kg)"
-                  stroke="#10b981"
+                  stroke="#38bdf8"
                   strokeWidth={2.25}
                   fill="url(#trendGrad)"
                 />
@@ -602,13 +568,11 @@ export const AnalyticsTab: React.FC = () => {
         {/* Inline Quick Body Weight Entry */}
         <form
           onSubmit={handleAddBodyMetric}
-          className="pt-3 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+          className="pt-3.5 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
         >
           <div className="flex items-center gap-2">
-            <Scale className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="text-xs font-semibold text-slate-300">
-              记录今日体重
-            </span>
+            <Scale className="w-4 h-4 text-sky-400 shrink-0" />
+            <span className="text-xs font-semibold text-zinc-200">记录今日体重</span>
           </div>
           <div className="grid grid-cols-[1fr_1fr_auto] sm:flex items-center gap-2 w-full sm:w-auto">
             <input
@@ -619,7 +583,7 @@ export const AnalyticsTab: React.FC = () => {
               value={weightInput}
               onChange={(e) => setWeightInput(e.target.value)}
               placeholder="体重 kg"
-              className="w-full sm:w-28 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 text-xs tabular-nums text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+              className="w-full sm:w-28 h-10 rounded-full bg-white/[0.06] border border-white/[0.1] px-3.5 text-xs tabular-nums text-white placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
             />
             <input
               type="number"
@@ -628,30 +592,32 @@ export const AnalyticsTab: React.FC = () => {
               value={bodyFatInput}
               onChange={(e) => setBodyFatInput(e.target.value)}
               placeholder="体脂 % 选填"
-              className="w-full sm:w-28 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 text-xs tabular-nums text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+              className="w-full sm:w-28 h-10 rounded-full bg-white/[0.06] border border-white/[0.1] px-3.5 text-xs tabular-nums text-white placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
             />
-            <button
+            <GlassButton
               type="submit"
-              className="h-9 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold text-xs flex items-center justify-center gap-1 shrink-0 transition cursor-pointer"
+              size="md"
+              material="tinted"
+              className="bg-sky-500 text-white shrink-0"
+              icon={<Plus />}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>记录</span>
-            </button>
+              记录
+            </GlassButton>
           </div>
         </form>
       </div>
 
       {/* Workout History List */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
             历史训练日志 ({sessions.length} 场)
           </h2>
           {sessions.length === 0 && (
             <button
               type="button"
-              onClick={handleImportSampleData}
-              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+              onClick={handleClickImportSample}
+              className="text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
             >
               + 导入 39 场示例数据
             </button>
@@ -659,18 +625,21 @@ export const AnalyticsTab: React.FC = () => {
         </div>
 
         {sessions.length === 0 && (
-          <div className="rounded-[22px] bg-[#0d111a] border border-dashed border-white/[0.1] p-6 text-center space-y-3">
-            <p className="text-xs text-slate-400 leading-relaxed">
+          <div className="rounded-[26px] glass-panel border-dashed p-6 text-center space-y-4">
+            <p className="text-xs text-zinc-400 leading-relaxed max-w-md mx-auto">
               当前暂无训练记录。您可以直接去「训练」或「计划」页开始打卡，或一键导入完整的 39 场示例锻炼记录查看容量趋势与历史数据。
             </p>
-            <button
-              type="button"
-              onClick={handleImportSampleData}
-              className="touch-target px-4 py-2 rounded-full bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-bold text-emerald-300 inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span>一键导入示例数据 (39 场记录)</span>
-            </button>
+            <div className="flex justify-center">
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-sky-500/85 text-white"
+                icon={<Database />}
+                onClick={handleClickImportSample}
+              >
+                一键导入示例数据 (39 场)
+              </GlassButton>
+            </div>
           </div>
         )}
 
@@ -683,15 +652,13 @@ export const AnalyticsTab: React.FC = () => {
           const prCount = completedSets.filter((s) => s.isPR).length;
 
           const d = new Date(session.startTime);
-          const dateStr = `${d.getFullYear()}-${String(
-            d.getMonth() + 1
-          ).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+            2,
+            '0'
+          )}-${String(d.getDate()).padStart(2, '0')}`;
 
           return (
-            <div
-              key={session.id}
-              className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-3.5"
-            >
+            <div key={session.id} className="rounded-3xl glass-panel p-4">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -706,33 +673,34 @@ export const AnalyticsTab: React.FC = () => {
                       <span className="text-[14px] font-bold text-white truncate">
                         {session.name}
                       </span>
-                      <span className="text-[11px] text-slate-500 tabular-nums flex items-center gap-1">
+                      <span className="text-[11px] text-zinc-400 tabular-nums flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
                         {dateStr}
                       </span>
                       {prCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-bold flex items-center gap-0.5">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[10px] font-bold flex items-center gap-0.5">
                           <Trophy className="w-2.5 h-2.5" /> {prCount} PR
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                    <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
                       用时 {formatDuration(session.durationSeconds)} · 完成{' '}
-                      {completedSets.length} 组 · 总量 {session.totalVolumeKg}{' '}
-                      kg
+                      {completedSets.length} 组 · 总量 {session.totalVolumeKg} kg
                     </div>
                   </div>
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
-                      isExpanded ? 'rotate-180 text-emerald-400' : ''
+                    className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform ${
+                      isExpanded ? 'rotate-180 text-sky-400' : ''
                     }`}
                   />
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => handleDeleteSession(session.id, session.name)}
-                  className="w-8 h-8 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition cursor-pointer"
+                  onClick={() =>
+                    setDeleteTarget({ id: session.id, name: session.name })
+                  }
+                  className="w-8 h-8 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-rose-500/15 flex items-center justify-center transition cursor-pointer"
                   title="删除记录"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -740,16 +708,14 @@ export const AnalyticsTab: React.FC = () => {
               </div>
 
               {session.feelingNotes && (
-                <p className="text-xs text-emerald-300/90 mt-2 bg-emerald-500/[0.07] border border-emerald-500/15 rounded-xl px-3 py-1.5">
+                <p className="text-xs text-sky-200/90 mt-2.5 bg-sky-500/[0.08] border border-sky-400/20 rounded-2xl px-3 py-1.5">
                   “{session.feelingNotes}”
                 </p>
               )}
 
               <div
                 className={`expandable-panel ${
-                  isExpanded
-                    ? 'is-expanded mt-3 pt-3 border-t border-white/[0.06]'
-                    : ''
+                  isExpanded ? 'is-expanded mt-3 pt-3 border-t border-white/[0.08]' : ''
                 }`}
                 hidden={!isExpanded}
               >
@@ -770,16 +736,16 @@ export const AnalyticsTab: React.FC = () => {
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-200">
+                          <span className="font-semibold text-zinc-200">
                             {exerciseMap.get(exId) || exId}
                           </span>
                           {exNote && (
-                            <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-white/[0.06] text-amber-300">
+                            <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-white/[0.07] text-amber-300">
                               {exNote}
                             </span>
                           )}
                         </div>
-                        <span className="tabular-nums text-slate-400">
+                        <span className="tabular-nums text-zinc-400">
                           {summarizeSetsReadable(exSets)}
                         </span>
                       </div>
@@ -793,40 +759,40 @@ export const AnalyticsTab: React.FC = () => {
       </div>
 
       {/* Data Backup & Restore Footer */}
-      <div className="rounded-2xl bg-[#0d111a] border border-white/[0.06] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-[26px] glass-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div>
           <h3 className="text-xs font-bold text-white">本地离线数据备份</h3>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-[11px] text-zinc-400 mt-0.5">
             数据保存在浏览器 IndexedDB 中，可随时导出 JSON 备份。
           </p>
         </div>
 
-        <div className="flex items-center flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={handleImportSampleData}
-            className="h-9 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/25 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 transition cursor-pointer"
-            title="导入内置的 39 场最新修正锻炼记录"
+        <div className="flex items-center flex-wrap gap-2">
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-sky-500/80 text-white"
+            icon={<Database />}
+            onClick={handleClickImportSample}
           >
-            <Database className="w-3.5 h-3.5 text-emerald-400" />
-            <span>导入示例</span>
-          </button>
-          <button
-            type="button"
+            导入示例
+          </GlassButton>
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<Download />}
             onClick={handleExportBackup}
-            className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-400" />
-            <span>导出</span>
-          </button>
-          <button
-            type="button"
+            导出
+          </GlassButton>
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<Upload />}
             onClick={() => fileInputRef.current?.click()}
-            className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5 text-cyan-400" />
-            <span>导入 JSON</span>
-          </button>
+            导入 JSON
+          </GlassButton>
           <input
             ref={fileInputRef}
             type="file"
@@ -834,17 +800,81 @@ export const AnalyticsTab: React.FC = () => {
             onChange={handleImportFile}
             className="hidden"
           />
-          <button
-            type="button"
-            onClick={handleResetAll}
-            className="h-9 px-3 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-xs font-medium text-slate-400 hover:text-rose-300 flex items-center gap-1 transition cursor-pointer"
-            title="清空训练记录与体重数据，仅保留初始训练计划"
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-rose-500/75 text-white"
+            icon={<RotateCcw />}
+            onClick={() => setResetDialogOpen(true)}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>重置</span>
-          </button>
+            重置
+          </GlassButton>
         </div>
       </div>
+
+      {/* Alert Dialog: Delete Session */}
+      <GlassDialog
+        alert
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>删除「{deleteTarget?.name}」？</GlassDialogTitle>
+          <GlassDialogDescription>
+            该场训练记录及其所有组数数据将被永久删除，无法恢复。
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={handleConfirmDeleteSession}>
+              删除记录
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Alert Dialog: Confirm Import Sample Data */}
+      <GlassDialog open={sampleDialogOpen} onOpenChange={setSampleDialogOpen} alert>
+        <GlassDialogContent>
+          <GlassDialogTitle>导入 39 场示例记录？</GlassDialogTitle>
+          <GlassDialogDescription>
+            系统将以合并模式导入内置示例数据，不会覆盖您现有的训练记录。
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={runImportSampleData}>
+              导入示例
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Dialog with GlassSlideToConfirm: Factory Reset */}
+      <GlassDialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
+        <GlassDialogContent className="w-[min(26rem,calc(100%-2rem))]">
+          <GlassDialogTitle>重置为出厂状态？</GlassDialogTitle>
+          <GlassDialogDescription>
+            这会清空所有训练记录与体重数据，仅保留 4 套初始分部位训练计划。向右滑动滑块以确认执行。
+          </GlassDialogDescription>
+
+          <div className="py-1">
+            <GlassSlideToConfirm
+              size="sm"
+              pendingLabel="正在重置"
+              successLabel="已重置"
+              fillClassName="bg-rose-500/35"
+              onConfirm={handleConfirmResetAll}
+            >
+              滑动确认清空记录
+            </GlassSlideToConfirm>
+          </div>
+
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   );
 };
