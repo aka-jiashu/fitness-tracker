@@ -153,8 +153,8 @@ export const EQUIPMENT_LABELS: Record<EquipmentType, string> = {
 };
 
 export const SET_TYPE_META: Record<SetType, { label: string; short: string; color: string }> = {
-  warmup: { label: '热身组', short: 'W', color: 'text-amber-400 bg-amber-500/15 border-amber-500/30' },
-  normal: { label: '正式组', short: 'N', color: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30' },
-  drop: { label: '递减组', short: 'D', color: 'text-cyan-400 bg-cyan-500/15 border-cyan-500/30' },
-  failure: { label: '力竭组', short: 'F', color: 'text-rose-400 bg-rose-500/15 border-rose-500/30' },
+  warmup: { label: '热身组', short: 'W', color: 'text-amber-700 bg-amber-500/15 border-amber-500/35 dark:text-amber-400 dark:border-amber-500/30' },
+  normal: { label: '正式组', short: 'N', color: 'text-emerald-700 bg-emerald-500/15 border-emerald-500/35 dark:text-emerald-400 dark:border-emerald-500/30' },
+  drop: { label: '递减组', short: 'D', color: 'text-cyan-700 bg-cyan-500/15 border-cyan-500/35 dark:text-cyan-400 dark:border-cyan-500/30' },
+  failure: { label: '力竭组', short: 'F', color: 'text-rose-700 bg-rose-500/15 border-rose-500/35 dark:text-rose-400 dark:border-rose-500/30' },
 };

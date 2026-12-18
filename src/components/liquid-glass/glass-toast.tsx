@@ -85,8 +85,8 @@ export type GlassToastProps = {
  * and is a little heavier at the rim, a bend that stays close to the edge, and a 0.3 px line:
  * black at 8% on light glass, white at 79% on dark. No light of its own: a toast is a surface.
  */
-const TINT = 0.6
-const BLUR = 10.25
+const TINT = 0.3
+const BLUR = 14
 const OPTICS: GlassOptics = {
   bendMode: 'radial',
   borderColor: '#000000',
@@ -104,7 +104,7 @@ const OPTICS: GlassOptics = {
   cursorLight: false,
   shadow: 0,
 }
-const DARK = { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: 0.79 }
+const DARK = { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: 0.55 }
 /**
  * The toasts travel over a page that stays where it is: back as a newer one arrives, apart as
  * the stack opens, aside under a swipe. Each takes its picture of that page this many px wider

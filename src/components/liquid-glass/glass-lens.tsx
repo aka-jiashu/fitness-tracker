@@ -39,6 +39,9 @@ import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type 
 /** One option is designed 80 units tall; the optics are scaled to the slider's 120-unit lens. */
 const OPTION_UNITS = 80
 const OPTICS = (OPTION_UNITS * 1.35) / 120
+/** Crisp tab lens springs so clicks settle cleanly without lingering > 1s. */
+const TAB_SLIDE = { omega: 20, zeta: 0.82 }
+const TAB_PRESS = { omega: 22, zeta: 0.85 }
 /** The lens swells while it travels: width +12 %, height +35 %. */
 const TRAVEL_W = 0.12
 const TRAVEL_H = 0.35
@@ -193,6 +196,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     let leaving = false
     let holdTimer = 0
     let graceTimer = 0
+    let colorTimer = 0
     /** The selected highlight, faded out while the glass is apart from it. */
     let fade: Animation | null = null
     let color: Rgb = [0, 0, 0]
@@ -283,8 +287,10 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       if (target) place(target)
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
       view.dirty = true
-      setTimeout(() => {
+      clearTimeout(colorTimer)
+      colorTimer = window.setTimeout(() => {
         const el = root.querySelector('[data-glass-highlight]')?.parentElement
         if (!active && el) selectedColor = getComputedStyle(el).color
       }, 400)
@@ -316,7 +322,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           const near = nearest(px, py, all)
           if (near && all.length) goal = clampGoal(px, py, all, near, target.r)
         } else if (apart) goal = { x: mx.x, y: my.x, w: mw.x, h: mh.x, r: target.r } // Let go, it stays where it appeared.
-        const spring = dragging ? SPRINGS.drag : SPRINGS.slide
+        const spring = dragging ? SPRINGS.drag : TAB_SLIDE
         const a = stepSpring(mx, goal.x, spring, dt)
         const b = stepSpring(my, goal.y, spring, dt)
         const c = stepSpring(mw, goal.w, spring, dt)
@@ -331,16 +337,30 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         const open = pressed || traveling || apart
         if (!open || leaving) delete root.dataset.glassTraveling
         else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
-        const e = stepSpring(press, open ? 1 : 0, SPRINGS.press, dt)
-        const g = stepSpring(bud, leaving ? 0 : 1, SPRINGS.press, dt)
+        const e = stepSpring(press, open ? 1 : 0, TAB_PRESS, dt)
+        const g = stepSpring(bud, leaving ? 0 : 1, TAB_PRESS, dt)
         if (leaving && bud.x < 0.02) {
           stop()
           return false
         }
         const moving = a || b || c || d || e || f || g
-        // The lens has landed, and stays for as long as its light does: handed back to the flat
-        // highlight sooner, the rest of the light would go out in one frame.
-        if (!moving && !pressed && !apart && !engine.lit(view)) stop()
+        const settled =
+          !pressed &&
+          !apart &&
+          !leaving &&
+          !traveling &&
+          Math.hypot(mx.x - goal.x, my.x - goal.y) < 0.5 &&
+          press.x < 0.04 &&
+          Math.abs(press.v) < 0.25
+        const stillLit = engine.lit(view)
+        // Keep stepping until the brief arrival light finishes so stop() is guaranteed to run.
+        if ((!moving || settled) && !pressed && !apart) {
+          if (!stillLit) {
+            stop()
+            return false
+          }
+          return true
+        }
         return moving
       },
       lens: () => {
@@ -448,12 +468,12 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       const a = root.getBoundingClientRect()
       const b = el.getBoundingClientRect()
       if (b.width < 2 || b.height < 2) return null
-      const c = engine.resolveColor(getComputedStyle(hl).backgroundColor)
-      color = [c[0], c[1], c[2]]
       const s = engine.resolveColor(surfaceColorOf(root.parentElement))
       surface = [s[0], s[1], s[2]]
       const t = engine.resolveColor(getComputedStyle(root).backgroundColor)
       track = [lerp(s[0], t[0], t[3]), lerp(s[1], t[1], t[3]), lerp(s[2], t[2], t[3])]
+      const c = engine.resolveColor(getComputedStyle(hl).backgroundColor)
+      color = [lerp(track[0], c[0], c[3]), lerp(track[1], c[1], c[3]), lerp(track[2], c[2], c[3])]
       const st = getComputedStyle(el)
       if (!active) selectedColor = st.color
       // The corners the highlight shows: its own, or its option's when the option clips it.
@@ -488,7 +508,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         if (active && !pressed) stop()
         return
       }
-      selectedColor = keepColor
+      if (active) selectedColor = keepColor
       start()
       target = next
       engine.wake()
@@ -637,6 +657,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       removeEventListener('pointercancel', onUp)
       clearTimeout(holdTimer)
       clearTimeout(graceTimer)
+      clearTimeout(colorTimer)
       fade?.cancel()
       root.style.touchAction = touchAction
       syncRef.current = null

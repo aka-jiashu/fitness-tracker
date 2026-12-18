@@ -19,7 +19,7 @@ const SET_MARKERS = [
   {
     key: 'normal' as const,
     badge: '1',
-    badgeClass: 'text-zinc-200 bg-white/10 border-white/15',
+    badgeClass: 'text-slate-700 bg-slate-900/[0.06] border-slate-900/15 dark:text-zinc-200 dark:bg-white/10 dark:border-white/15',
     title: '正式组（显示组号）',
     desc: '常规有效训练组，默认以当前序号（1、2、3…）显示。',
   },
@@ -58,7 +58,7 @@ export const GuideDialog: React.FC<GuideDialogProps> = ({ open, onOpenChange }) 
         <div className="min-h-0 flex-1 overflow-y-auto space-y-4 pr-1 text-left">
           {/* 1. Set Type Markers */}
           <section className="space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-sky-300 uppercase">
+            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-sky-600 dark:text-sky-300 uppercase">
               <Layers className="w-3.5 h-3.5" />
               <span>组类型标记（W / D / F）</span>
             </div>
@@ -66,7 +66,7 @@ export const GuideDialog: React.FC<GuideDialogProps> = ({ open, onOpenChange }) 
               {SET_MARKERS.map((item) => (
                 <div
                   key={item.key}
-                  className="flex items-start gap-2.5 rounded-2xl bg-white/[0.045] border border-white/[0.08] px-3 py-2.5"
+                  className="flex items-start gap-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.045] border border-slate-900/[0.08] dark:border-white/[0.08] px-3 py-2.5"
                 >
                   <span
                     className={`w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${item.badgeClass}`}
@@ -74,51 +74,51 @@ export const GuideDialog: React.FC<GuideDialogProps> = ({ open, onOpenChange }) 
                     {item.badge}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-white leading-snug">
+                    <div className="text-[13px] font-semibold text-slate-900 dark:text-white leading-snug">
                       {item.title}
                     </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed mt-0.5">
                       {item.desc}
                     </p>
                   </div>
                 </div>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-400 leading-relaxed px-1">
+            <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed px-1">
               操作提示：在训练打卡行中，点击每组最左侧的组号/字母徽章，即可按{' '}
-              <span className="text-zinc-200 font-medium">正式组 → W → D → F</span> 循环切换。
+              <span className="text-slate-900 dark:text-zinc-200 font-medium">正式组 → W → D → F</span> 循环切换。
             </p>
           </section>
 
           {/* 2. PR Detection */}
-          <section className="rounded-2xl bg-gradient-to-br from-amber-500/[0.1] to-white/[0.03] border border-amber-400/20 p-3.5 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+          <section className="rounded-2xl bg-gradient-to-br from-amber-500/[0.12] to-amber-500/[0.03] dark:from-amber-500/[0.1] dark:to-white/[0.03] border border-amber-500/25 dark:border-amber-400/20 p-3.5 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
               <Trophy className="w-3.5 h-3.5" />
               <span>PR 个人破纪录判定</span>
             </div>
-            <p className="text-xs text-zinc-300 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed">
               勾完一组时，系统会自动将当前重量（统一折算为 kg）与该动作的历史最高完成重量对比。
-              当你突破历史最大重量时，会自动点亮金色 <span className="text-amber-300 font-semibold">PR</span> 徽章并触发彩带庆祝。
+              当你突破历史最大重量时，会自动点亮金色 <span className="text-amber-700 dark:text-amber-300 font-semibold">PR</span> 徽章并触发彩带庆祝。
             </p>
           </section>
 
           {/* 3. 5-Star Rating & Progressive Overload */}
-          <section className="rounded-2xl bg-gradient-to-br from-sky-500/[0.12] via-violet-500/[0.08] to-white/[0.03] border border-sky-400/20 p-3.5 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-300">
+          <section className="rounded-2xl bg-gradient-to-br from-sky-500/[0.12] via-violet-500/[0.08] to-sky-500/[0.03] dark:to-white/[0.03] border border-sky-500/25 dark:border-sky-400/20 p-3.5 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
               <TrendingUp className="w-3.5 h-3.5" />
               <span>5 星评星与渐进超负荷</span>
             </div>
-            <ul className="space-y-1.5 text-xs text-zinc-300 leading-relaxed">
+            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-zinc-300 leading-relaxed">
               <li className="flex items-start gap-2">
-                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0 mt-0.5" />
+                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 dark:text-amber-400 dark:fill-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  单个动作全部组完成后，底部会展示 <strong className="text-white">1～5 星达成度评星</strong>，用于记录本场完成质量与余力。
+                  单个动作全部组完成后，底部会展示 <strong className="text-slate-900 dark:text-white">1～5 星达成度评星</strong>，用于记录本场完成质量与余力。
                 </span>
               </li>
               <li className="flex items-start gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-violet-300 shrink-0 mt-0.5" />
+                <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0 mt-0.5" />
                 <span>
-                  当同一动作累计获得 <strong className="text-white">2 次及以上 5 星满星</strong> 时，系统会在下次开练时弹出<strong className="text-sky-300">渐进超负荷建议横幅</strong>，支持一键全组加重（<code className="text-zinc-200">+2.5kg</code> / <code className="text-zinc-200">+5lb</code>）或直接 <code className="text-zinc-200">+1 组</code>。
+                  当同一动作累计获得 <strong className="text-slate-900 dark:text-white">2 次及以上 5 星满星</strong> 时，系统会在下次开练时弹出<strong className="text-sky-700 dark:text-sky-300">渐进超负荷建议横幅</strong>，支持一键全组加重（<code className="text-slate-900 dark:text-zinc-200">+2.5kg</code> / <code className="text-slate-900 dark:text-zinc-200">+5lb</code>）或直接 <code className="text-slate-900 dark:text-zinc-200">+1 组</code>。
                 </span>
               </li>
             </ul>

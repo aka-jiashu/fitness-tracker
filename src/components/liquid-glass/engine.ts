@@ -480,7 +480,7 @@ export const GLOW_SMALL: typeof GLOW = { ...GLOW, reach: 0.7, spread: 0.7, riseS
  * lens as it lands, a Slide to Confirm thumb that has ended in success. It peaks at once, holds
  * barely and fades fast; these replace GLOW's timing for that one light, whatever the glass's size.
  */
-export const GLOW_BRIEF = { hold: 0.05, riseSpeed: 90, fadeSpeed: 11, spreadSpeed: 10 }
+export const GLOW_BRIEF = { hold: 0.02, riseSpeed: 90, fadeSpeed: 20, spreadSpeed: 16 }
 
 /** The light on a morphing control (Popover): GLOW's, staying longer and adding up a little further. */
 export const MORPH_GLOW: typeof GLOW = { ...GLOW, stack: 3.5, hold: 0.5 }

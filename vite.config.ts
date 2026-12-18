@@ -13,10 +13,30 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'charts-vendor': ['recharts'],
-          'db-vendor': ['dexie', 'dexie-react-hooks'],
-          'ui-vendor': ['lucide-react', 'canvas-confetti'],
+        manualChunks(id) {
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/scheduler/')
+          ) {
+            return 'react-vendor';
+          }
+          if (
+            id.includes('/node_modules/recharts/') ||
+            id.includes('/node_modules/d3-') ||
+            id.includes('/node_modules/victory-vendor/')
+          ) {
+            return 'charts-vendor';
+          }
+          if (
+            id.includes('/node_modules/dexie/') ||
+            id.includes('/node_modules/dexie-react-hooks/')
+          ) {
+            return 'db-vendor';
+          }
+          if (id.includes('/node_modules/lucide-react/')) {
+            return 'ui-vendor';
+          }
         },
       },
     },

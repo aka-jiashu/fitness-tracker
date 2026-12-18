@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Play,
@@ -52,12 +52,10 @@ import {
   playSetCheckSound,
   triggerCelebrationConfetti,
 } from '../utils/deviceHardware';
-import {
-  GlassActionButton,
-  GlassButton,
-  GlassCard,
-  GlassSlideToConfirm,
-} from '@/components/liquid-glass';
+import { useIsDesktop } from '../utils/useMediaQuery';
+import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
+import { GlassCard } from '@/components/liquid-glass/glass-card';
 import {
   GlassDialog,
   GlassDialogContent,
@@ -67,6 +65,29 @@ import {
   GlassDialogClose,
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/liquid-glass/glass-toast';
+
+const GlassSlideToConfirm = lazy(() =>
+  import('@/components/liquid-glass/glass-slide-to-confirm').then((m) => ({
+    default: m.GlassSlideToConfirm,
+  }))
+);
+
+const ElapsedClock: React.FC<{ startTime: number }> = ({ startTime }) => {
+  const [elapsedSec, setElapsedSec] = useState(() =>
+    Math.max(0, Math.floor((Date.now() - startTime) / 1000))
+  );
+
+  useEffect(() => {
+    const update = () => {
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - startTime) / 1000)));
+    };
+    update();
+    const interval = window.setInterval(update, 1000);
+    return () => window.clearInterval(interval);
+  }, [startTime]);
+
+  return <>{formatDuration(elapsedSec)}</>;
+};
 
 interface ActiveWorkoutTabProps {
   onStartRestTimer: (seconds: number, exerciseName: string) => void;
@@ -105,8 +126,9 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     [allSessions, currentSession]
   );
 
+  const isDesktop = useIsDesktop();
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
-  const [elapsedSec, setElapsedSec] = useState<number>(0);
+  const [finishElapsedSec, setFinishElapsedSec] = useState<number>(0);
   const [openNoteExIds, setOpenNoteExIds] = useState<Record<string, boolean>>({});
   const [focusedSetId, setFocusedSetId] = useState<string | null | undefined>(
     undefined
@@ -136,23 +158,19 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     Record<string, { weight: number; unit: WeightUnit; reps: number } | null>
   >({});
 
-  // Workout elapsed timer
-  useEffect(() => {
-    if (!currentSession) {
-      setElapsedSec(0);
-      return;
+  // Pre-group session sets by exerciseId to avoid repeated filter/sort during renders
+  const setsByExerciseMap = useMemo(() => {
+    const map = new Map<string, WorkoutSet[]>();
+    for (const s of sessionSets) {
+      const list = map.get(s.exerciseId);
+      if (list) list.push(s);
+      else map.set(s.exerciseId, [s]);
     }
-    const updateTimer = () => {
-      const diff = Math.max(
-        0,
-        Math.floor((Date.now() - currentSession.startTime) / 1000)
-      );
-      setElapsedSec(diff);
-    };
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [currentSession]);
+    for (const list of map.values()) {
+      list.sort((a, b) => a.setOrder - b.setOrder);
+    }
+    return map;
+  }, [sessionSets]);
 
   // Keep selected exercise valid for iPad master-detail
   useEffect(() => {
@@ -241,14 +259,22 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
   const autoActiveSetId = React.useMemo(() => {
     if (!currentSession) return null;
     for (const exId of currentSession.exerciseOrder) {
-      const exSets = sessionSets
-        .filter((s) => s.exerciseId === exId)
-        .sort((a, b) => a.setOrder - b.setOrder);
+      const exSets = setsByExerciseMap.get(exId) || [];
       const firstUncompleted = exSets.find((s) => !s.isCompleted);
       if (firstUncompleted) return firstUncompleted.id;
     }
     return null;
-  }, [currentSession, sessionSets]);
+  }, [currentSession, setsByExerciseMap]);
+
+  const filteredExercises = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    return allExercises.filter((ex) => {
+      const matchMuscle =
+        pickerMuscle === 'all' || ex.primaryMuscle === pickerMuscle;
+      const matchQuery = !q || ex.name.toLowerCase().includes(q);
+      return matchMuscle && matchQuery;
+    });
+  }, [allExercises, pickerMuscle, pickerSearch]);
 
   const resolvedFocusedSetId =
     focusedSetId === undefined
@@ -525,9 +551,13 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       await syncSessionToRoutine(currentSession, sessionSets, associatedRoutine);
     }
     const totalVol = calculateSessionVolumeKg(sessionSets);
+    const actualElapsedSec = Math.max(
+      0,
+      Math.floor((Date.now() - currentSession.startTime) / 1000)
+    );
     await db.workoutSessions.update(currentSession.id, {
       endTime: Date.now(),
-      durationSeconds: elapsedSec,
+      durationSeconds: actualElapsedSec,
       totalVolumeKg: totalVol,
       feelingNotes: feelingInput.trim() || undefined,
       isFinished: true,
@@ -574,23 +604,23 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       <div className="max-w-3xl mx-auto space-y-5 py-1">
         {/* Highlighted Today's Recommended Routine over Aurora Swatch */}
         {recommendedRoutine && (
-          <div className="rounded-[32px] glass-stage-blue p-2.5 border border-white/[0.1] shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
+          <div className="rounded-[32px] glass-stage-blue p-2.5 border border-slate-900/[0.08] dark:border-white/[0.1] shadow-[0_24px_64px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
             <GlassCard
-              blur={6}
-              tint={0.56}
-              className="rounded-[24px] p-5 sm:p-6 space-y-5 border border-white/[0.14]"
+              blur={8}
+              tint={0.28}
+              className="rounded-[24px] p-5 sm:p-6 space-y-5 border border-white/60 dark:border-white/[0.14]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-400/15 border border-sky-400/30 text-sky-200 text-[11px] font-semibold tracking-wide">
-                    <Sparkles className="w-3 h-3 text-sky-300" />
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/12 dark:bg-sky-400/15 border border-sky-500/25 dark:border-sky-400/30 text-sky-700 dark:text-sky-200 text-[11px] font-semibold tracking-wide">
+                    <Sparkles className="w-3 h-3 text-sky-600 dark:text-sky-300" />
                     <span>
                       {recommendedRoutine.dayOfWeek === todayNum
                         ? `今日推荐 · ${todayName}`
                         : '推荐训练计划'}
                     </span>
                   </div>
-                  <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-white">
+                  <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900 dark:text-white">
                     {recommendedRoutine.name}
                   </h1>
                 </div>
@@ -612,10 +642,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                   return (
                     <span
                       key={`${item.exerciseId}_${i}`}
-                      className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.09] text-xs text-zinc-200 font-medium"
+                      className="px-2.5 py-1 rounded-full bg-white/55 dark:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.09] text-xs text-slate-700 dark:text-zinc-200 font-medium"
                     >
                       {ex?.name || item.exerciseId}{' '}
-                      <span className="text-sky-300 tabular-nums font-semibold">
+                      <span className="text-sky-600 dark:text-sky-300 tabular-nums font-semibold">
                         {item.targetSets}×{item.targetReps}
                       </span>
                     </span>
@@ -627,7 +657,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 <GlassActionButton
                   size="lg"
                   material="tinted"
-                  className="flex-1 bg-sky-500 text-white"
+                  className="w-full sm:flex-1 bg-sky-500 text-white"
                   pendingLabel="正在准备"
                   successLabel="已开练"
                   onAction={() => startWorkoutFromRoutine(recommendedRoutine)}
@@ -650,13 +680,13 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
         {/* Other Routines Grid */}
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
               其他分化计划
             </h2>
             <button
               type="button"
               onClick={onNavigateToRoutines}
-              className="text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
+              className="text-xs font-semibold text-sky-600 hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300 cursor-pointer"
             >
               管理 / 新建 →
             </button>
@@ -666,18 +696,18 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
             {otherRoutines.map((routine) => (
               <div
                 key={routine.id}
-                className="rounded-[24px] glass-panel hover:border-white/[0.16] p-4 flex flex-col justify-between gap-4 transition-colors"
+                className="rounded-[24px] glass-panel hover:border-slate-900/[0.14] dark:hover:border-white/[0.16] p-4 flex flex-col justify-between gap-4 transition-colors"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[15px] font-bold text-white truncate">
+                    <h3 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">
                       {routine.name}
                     </h3>
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/[0.07] text-zinc-300 tabular-nums shrink-0">
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.07] text-slate-600 dark:text-zinc-300 tabular-nums shrink-0">
                       {routine.exercises.length} 动作
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
                     {routine.exercises
                       .map((e) => exerciseMap.get(e.exerciseId)?.name || '')
                       .filter(Boolean)
@@ -688,7 +718,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 <GlassButton
                   size="md"
                   material="tinted"
-                  className="w-full bg-white/[0.1] text-white"
+                  className="w-full bg-slate-900/[0.07] text-slate-900 dark:bg-white/[0.1] dark:text-white"
                   icon={<Play />}
                   onClick={() => startWorkoutFromRoutine(routine)}
                 >
@@ -713,9 +743,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     const exercise = exerciseMap.get(exerciseId);
     if (!exercise) return null;
 
-    const exSets = sessionSets
-      .filter((s) => s.exerciseId === exerciseId)
-      .sort((a, b) => a.setOrder - b.setOrder);
+    const exSets = setsByExerciseMap.get(exerciseId) || [];
     const exCompletedCount = exSets.filter((s) => s.isCompleted).length;
     const lastPerf = historyMap[exerciseId];
     const pr = prMap[exerciseId];
@@ -748,27 +776,27 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       <article
         key={exerciseId}
         id={`workout-ex-${exerciseId}`}
-        className="scroll-mt-44 rounded-[26px] glass-panel overflow-hidden shadow-[0_10px_34px_rgba(0,0,0,0.35)]"
+        className="scroll-mt-44 rounded-[26px] glass-panel overflow-hidden shadow-[0_10px_30px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.35)]"
       >
         {/* Clean Exercise Header */}
         <div className="px-4 pt-4 pb-3 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-[16px] font-bold tracking-tight text-white truncate">
+              <h3 className="text-[16px] font-bold tracking-tight text-slate-900 dark:text-white truncate">
                 {exercise.name}
               </h3>
               <span
                 className={`text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full shrink-0 ${
                   allSetsDone
-                    ? 'bg-sky-400/20 text-sky-300 border border-sky-400/30'
-                    : 'bg-white/[0.06] text-zinc-400'
+                    ? 'bg-sky-500/15 dark:bg-sky-400/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 dark:border-sky-400/30'
+                    : 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-600 dark:text-zinc-400'
                 }`}
               >
                 {exCompletedCount}/{exSets.length}
               </span>
               {pr && prDisplayWeight !== null && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-semibold tabular-nums shrink-0">
-                  <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 dark:bg-amber-400/15 border border-amber-500/30 dark:border-amber-400/30 text-amber-700 dark:text-amber-300 text-[11px] font-semibold tabular-nums shrink-0">
+                  <Trophy className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>
                     PR {prDisplayWeight}
                     {unit}×{pr.reps}
@@ -776,14 +804,14 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 mt-0.5 truncate">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
               <span>{MUSCLE_LABELS[exercise.primaryMuscle]}</span>
               <span>·</span>
               <span>{EQUIPMENT_LABELS[exercise.equipment]}</span>
               {lastPerf?.lastNote && (
                 <>
                   <span>·</span>
-                  <span className="text-amber-300/90 truncate">
+                  <span className="text-amber-700 dark:text-amber-300/90 truncate">
                     上次: {lastPerf.lastNote}
                   </span>
                 </>
@@ -791,7 +819,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               {!lastPerf?.lastNote && routineExNote && (
                 <>
                   <span>·</span>
-                  <span className="text-zinc-300 truncate">{routineExNote}</span>
+                  <span className="text-slate-600 dark:text-zinc-300 truncate">{routineExNote}</span>
                 </>
               )}
             </div>
@@ -802,7 +830,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
             <button
               type="button"
               onClick={() => handleToggleExerciseUnit(exercise)}
-              className="h-8 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[11px] font-bold tracking-wider text-sky-300 active:scale-95 transition cursor-pointer"
+              className="h-8 px-2.5 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.1] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-slate-900/[0.1] dark:border-white/[0.1] text-[11px] font-bold tracking-wider text-sky-700 dark:text-sky-300 active:scale-95 transition cursor-pointer"
               title="切换该动作默认单位 (kg/lb)"
             >
               {unit.toUpperCase()}
@@ -817,8 +845,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               }
               className={`w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer ${
                 isNoteOpen
-                  ? 'bg-sky-400/20 text-sky-300'
-                  : 'text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-200'
+                  ? 'bg-sky-500/15 dark:bg-sky-400/20 text-sky-700 dark:text-sky-300'
+                  : 'text-slate-500 hover:bg-slate-900/[0.06] hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200'
               }`}
               title="记录该动作随手记便签"
               aria-label="动作便签"
@@ -830,7 +858,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               onClick={() =>
                 handleRemoveExerciseFromSession(exerciseId, exercise.name)
               }
-              className="w-8 h-8 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-rose-500/15 flex items-center justify-center transition cursor-pointer"
+              className="w-8 h-8 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-500/12 dark:text-zinc-500 dark:hover:text-rose-400 dark:hover:bg-rose-500/15 flex items-center justify-center transition cursor-pointer"
               title="移除该动作"
               aria-label="移除该动作"
             >
@@ -849,23 +877,23 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 handleUpdateExerciseNote(exerciseId, e.target.value)
               }
               placeholder="随手记（如：变轻松了 / 下次保持重量）..."
-              className="w-full rounded-2xl bg-white/[0.05] border border-white/[0.1] px-3.5 py-2 text-xs text-sky-200 placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
+              className="w-full rounded-2xl bg-white/60 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] px-3.5 py-2 text-xs text-sky-700 dark:text-sky-200 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500/70 dark:focus:border-sky-400/70"
             />
           </div>
         )}
 
         {/* Progression Overload Recommendation Banner */}
         {progression.isReady && (
-          <div className="mx-4 mb-3 rounded-2xl bg-gradient-to-r from-amber-500/15 via-violet-500/10 to-sky-500/15 border border-amber-400/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200">
-              <TrendingUp className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <div className="mx-4 mb-3 rounded-2xl bg-gradient-to-r from-amber-500/15 via-violet-500/10 to-sky-500/15 border border-amber-500/30 dark:border-amber-400/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+              <TrendingUp className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>{progression.message}</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => handleApplyWeightProgression(exerciseId, stepDelta)}
-                className="h-7 px-2.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold active:scale-95 transition cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 dark:bg-amber-400/20 dark:hover:bg-amber-400/30 border border-amber-500/40 dark:border-amber-400/40 text-amber-800 dark:text-amber-200 text-[11px] font-bold active:scale-95 transition cursor-pointer"
                 title="为未完成组或新增组直接增加推荐重量"
               >
                 +{stepDelta}
@@ -874,7 +902,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
               <button
                 type="button"
                 onClick={() => handleAddSet(exerciseId)}
-                className="h-7 px-2.5 rounded-full bg-white/[0.09] hover:bg-white/[0.15] text-zinc-100 text-[11px] font-semibold active:scale-95 transition cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-slate-900/[0.08] hover:bg-slate-900/[0.14] text-slate-800 dark:bg-white/[0.09] dark:hover:bg-white/[0.15] dark:text-zinc-100 text-[11px] font-semibold active:scale-95 transition cursor-pointer"
               >
                 +1 组
               </button>
@@ -883,7 +911,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
         )}
 
         {/* Compact Table Header */}
-        <div className="grid grid-cols-[34px_minmax(0,1fr)_74px_56px_44px] gap-x-2 px-4 py-1.5 text-[11px] font-medium text-zinc-500 border-t border-white/[0.06] bg-white/[0.02]">
+        <div className="grid grid-cols-[34px_minmax(0,1fr)_74px_56px_44px] gap-x-2 px-4 py-1.5 text-[11px] font-medium text-slate-500 dark:text-zinc-500 border-t border-slate-900/[0.06] dark:border-white/[0.06] bg-slate-900/[0.025] dark:bg-white/[0.02]">
           <div className="text-center">组</div>
           <div className="text-center">上次</div>
           <div className="text-center">重量 ({unit})</div>
@@ -892,7 +920,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
         </div>
 
         {/* Tabular Single-Line Set Rows */}
-        <div className="divide-y divide-white/[0.05]">
+        <div className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.05]">
           {exSets.map((set, idx) => {
             const meta = SET_TYPE_META[set.setType];
             const prevSet = lastPerf?.sets[idx];
@@ -926,16 +954,16 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 key={set.id}
                 className={`relative transition-colors ${
                   set.isCompleted
-                    ? 'bg-sky-400/[0.09]'
+                    ? 'bg-sky-500/[0.09] dark:bg-sky-400/[0.09]'
                     : isFocused
-                    ? 'bg-white/[0.04]'
+                    ? 'bg-slate-900/[0.035] dark:bg-white/[0.04]'
                     : 'bg-transparent'
                 }`}
               >
                 {isNextUp && !set.isCompleted && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-gradient-to-b from-sky-400 to-violet-400"
+                    className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-gradient-to-b from-sky-500 to-violet-500 dark:from-sky-400 dark:to-violet-400"
                   />
                 )}
 
@@ -955,10 +983,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       className={`w-8 h-8 rounded-[10px] text-xs font-bold tabular-nums border flex items-center justify-center active:scale-90 transition cursor-pointer ${
                         set.setType === 'normal'
                           ? set.isCompleted
-                            ? 'bg-sky-400/20 border-sky-400/35 text-sky-200'
+                            ? 'bg-sky-500/15 dark:bg-sky-400/20 border-sky-500/35 dark:border-sky-400/35 text-sky-700 dark:text-sky-200'
                             : isFocused
-                            ? 'bg-white/[0.12] border-white/[0.2] text-white'
-                            : 'bg-white/[0.05] border-white/[0.09] text-zinc-300'
+                            ? 'bg-slate-900/[0.09] dark:bg-white/[0.12] border-slate-900/[0.16] dark:border-white/[0.2] text-slate-900 dark:text-white'
+                            : 'bg-slate-900/[0.04] dark:bg-white/[0.05] border-slate-900/[0.08] dark:border-white/[0.09] text-slate-600 dark:text-zinc-300'
                           : meta.color
                       }`}
                       title={`点击切换组类型 (当前: ${meta.label})`}
@@ -976,7 +1004,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       <button
                         type="button"
                         onClick={handleApplyPrev}
-                        className="max-w-full truncate px-1.5 py-1 rounded-lg text-xs font-medium tabular-nums text-zinc-400 hover:text-sky-300 hover:bg-white/[0.06] active:scale-95 transition cursor-pointer"
+                        className="max-w-full truncate px-1.5 py-1 rounded-lg text-xs font-medium tabular-nums text-slate-500 hover:text-sky-600 hover:bg-slate-900/[0.05] dark:text-zinc-400 dark:hover:text-sky-300 dark:hover:bg-white/[0.06] active:scale-95 transition cursor-pointer"
                         title="轻点快速填入上次该组成绩"
                       >
                         {prevLabel}
@@ -987,14 +1015,14 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                         onClick={() =>
                           setFocusedSetId(isFocused ? null : set.id)
                         }
-                        className="px-2 py-1 text-xs text-zinc-600 cursor-pointer flex items-center gap-1"
+                        className="px-2 py-1 text-xs text-slate-400 dark:text-zinc-600 cursor-pointer flex items-center gap-1"
                         title="点击展开快捷微调"
                       >
                         <span>—</span>
                       </button>
                     )}
                     {set.isPR && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-400 leading-none mt-0.5">
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400 leading-none mt-0.5">
                         <Trophy className="w-2.5 h-2.5" /> PR
                       </span>
                     )}
@@ -1023,10 +1051,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       aria-label={`第 ${idx + 1} 组重量 (${set.unit})`}
                       className={`w-full h-10 rounded-xl text-center text-[15px] font-bold tabular-nums transition focus:outline-none ${
                         set.isCompleted
-                          ? 'bg-sky-400/[0.1] text-sky-100 focus:ring-1 focus:ring-sky-400/60'
+                          ? 'bg-sky-500/[0.12] dark:bg-sky-400/[0.1] text-sky-900 dark:text-sky-100 focus:ring-1 focus:ring-sky-500/60 dark:focus:ring-sky-400/60'
                           : isFocused
-                          ? 'bg-white/[0.11] text-white ring-1 ring-sky-400/50'
-                          : 'bg-white/[0.06] text-white hover:bg-white/[0.09]'
+                          ? 'bg-white/80 dark:bg-white/[0.11] text-slate-900 dark:text-white ring-1 ring-sky-500/50 dark:ring-sky-400/50'
+                          : 'bg-white/55 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:bg-white/80 dark:hover:bg-white/[0.09]'
                       }`}
                     />
                   </div>
@@ -1050,10 +1078,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       aria-label={`第 ${idx + 1} 组次数`}
                       className={`w-full h-10 rounded-xl text-center text-[15px] font-bold tabular-nums transition focus:outline-none ${
                         set.isCompleted
-                          ? 'bg-sky-400/[0.1] text-sky-100 focus:ring-1 focus:ring-sky-400/60'
+                          ? 'bg-sky-500/[0.12] dark:bg-sky-400/[0.1] text-sky-900 dark:text-sky-100 focus:ring-1 focus:ring-sky-500/60 dark:focus:ring-sky-400/60'
                           : isFocused
-                          ? 'bg-white/[0.11] text-white ring-1 ring-sky-400/50'
-                          : 'bg-white/[0.06] text-white hover:bg-white/[0.09]'
+                          ? 'bg-white/80 dark:bg-white/[0.11] text-slate-900 dark:text-white ring-1 ring-sky-500/50 dark:ring-sky-400/50'
+                          : 'bg-white/55 dark:bg-white/[0.06] text-slate-900 dark:text-white hover:bg-white/80 dark:hover:bg-white/[0.09]'
                       }`}
                     />
                   </div>
@@ -1071,7 +1099,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       className={`w-11 h-10 min-h-[44px] rounded-xl flex items-center justify-center active:scale-90 transition-all cursor-pointer ${
                         set.isCompleted
                           ? 'bg-sky-500 text-white shadow-[0_4px_16px_rgba(14,165,233,0.4)]'
-                          : 'bg-white/[0.07] hover:bg-white/[0.14] text-zinc-400 hover:text-white'
+                          : 'bg-slate-900/[0.06] hover:bg-slate-900/[0.12] text-slate-500 hover:text-slate-900 dark:bg-white/[0.07] dark:hover:bg-white/[0.14] dark:text-zinc-400 dark:hover:text-white'
                       }`}
                     >
                       <Check
@@ -1086,30 +1114,30 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 {/* Inline Quick Stepper & Safe Delete Toolbar */}
                 {isFocused && (
                   <div
-                    className="px-4 pb-2.5 pt-1.5 flex items-center justify-between gap-1.5 border-t border-white/[0.05] bg-black/25"
+                    className="px-4 pb-2.5 pt-1.5 flex items-center justify-between gap-1.5 border-t border-slate-900/[0.06] dark:border-white/[0.05] bg-slate-900/[0.035] dark:bg-black/25"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {/* Weight Quick Adjuster */}
-                      <div className="inline-flex items-center rounded-xl bg-white/[0.06] border border-white/[0.09] p-0.5">
+                      <div className="inline-flex items-center rounded-xl bg-white/70 dark:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.09] p-0.5">
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepWeight(set, -stepDelta)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-zinc-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.1] active:scale-95 text-slate-700 dark:text-zinc-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label={`重量减少 ${stepDelta}`}
                         >
-                          <Minus className="w-3 h-3 text-zinc-400" />
+                          <Minus className="w-3 h-3 text-slate-500 dark:text-zinc-400" />
                           <span>{stepDelta}</span>
                         </button>
-                        <span className="px-1 text-[10px] font-semibold text-zinc-500 uppercase">
+                        <span className="px-1 text-[10px] font-semibold text-slate-500 dark:text-zinc-500 uppercase">
                           {set.unit}
                         </span>
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepWeight(set, stepDelta)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-sky-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.1] active:scale-95 text-sky-600 dark:text-sky-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label={`重量增加 ${stepDelta}`}
                         >
                           <Plus className="w-3 h-3" />
@@ -1118,25 +1146,25 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       </div>
 
                       {/* Reps Quick Adjuster */}
-                      <div className="inline-flex items-center rounded-xl bg-white/[0.06] border border-white/[0.09] p-0.5">
+                      <div className="inline-flex items-center rounded-xl bg-white/70 dark:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.09] p-0.5">
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepReps(set, -1)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-zinc-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.1] active:scale-95 text-slate-700 dark:text-zinc-200 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label="减少 1 次"
                         >
-                          <Minus className="w-3 h-3 text-zinc-400" />
+                          <Minus className="w-3 h-3 text-slate-500 dark:text-zinc-400" />
                           <span>1</span>
                         </button>
-                        <span className="px-1 text-[10px] font-semibold text-zinc-500">
+                        <span className="px-1 text-[10px] font-semibold text-slate-500 dark:text-zinc-500">
                           次
                         </span>
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleStepReps(set, 1)}
-                          className="h-8 px-2 rounded-lg hover:bg-white/[0.1] active:scale-95 text-sky-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
+                          className="h-8 px-2 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.1] active:scale-95 text-sky-600 dark:text-sky-300 text-xs font-bold tabular-nums flex items-center gap-0.5 transition cursor-pointer"
                           aria-label="增加 1 次"
                         >
                           <Plus className="w-3 h-3" />
@@ -1150,7 +1178,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteSet(set)}
-                        className="h-8 px-2 rounded-lg text-rose-400/90 hover:text-rose-300 hover:bg-rose-500/15 text-[11px] font-semibold flex items-center gap-1 active:scale-95 transition cursor-pointer"
+                        className="h-8 px-2 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-500/12 dark:text-rose-400/90 dark:hover:text-rose-300 dark:hover:bg-rose-500/15 text-[11px] font-semibold flex items-center gap-1 active:scale-95 transition cursor-pointer"
                         title="删除此组"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1159,7 +1187,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setFocusedSetId(null)}
-                        className="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer"
+                        className="w-7 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-900/[0.06] dark:text-zinc-500 dark:hover:text-zinc-300 dark:hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer"
                         title="收起微调条"
                         aria-label="收起微调条"
                       >
@@ -1175,8 +1203,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
 
         {/* Exercise Overall 1~5 Star Completion Rating Bar */}
         {allSetsDone && (
-          <div className="mx-4 mt-3 rounded-2xl bg-sky-400/[0.08] border border-sky-400/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-sky-200">
+          <div className="mx-4 mt-3 rounded-2xl bg-sky-500/[0.09] dark:bg-sky-400/[0.08] border border-sky-500/25 dark:border-sky-400/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-sky-800 dark:text-sky-200">
               全部完成 · 评估达成度
             </span>
             <div className="flex items-center gap-0.5">
@@ -1191,20 +1219,20 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     aria-label={ratingLabels[star - 1]}
                     className={`p-1.5 rounded-lg active:scale-90 transition cursor-pointer ${
                       isActive
-                        ? 'text-amber-400'
-                        : 'text-zinc-600 hover:text-zinc-400'
+                        ? 'text-amber-500 dark:text-amber-400'
+                        : 'text-slate-300 hover:text-slate-500 dark:text-zinc-600 dark:hover:text-zinc-400'
                     }`}
                   >
                     <Star
                       className={`w-[18px] h-[18px] ${
-                        isActive ? 'fill-amber-400 text-amber-400' : ''
+                        isActive ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400' : ''
                       }`}
                     />
                   </button>
                 );
               })}
               {currentExerciseRating ? (
-                <span className="ml-1 text-[11px] font-bold text-amber-300">
+                <span className="ml-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                   {currentExerciseRating === 5
                     ? '轻松 ✨'
                     : currentExerciseRating === 1
@@ -1212,7 +1240,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     : `${currentExerciseRating}星`}
                 </span>
               ) : (
-                <span className="ml-1 text-[11px] text-zinc-500">评星</span>
+                <span className="ml-1 text-[11px] text-slate-500 dark:text-zinc-500">评星</span>
               )}
             </div>
           </div>
@@ -1223,7 +1251,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
           <button
             type="button"
             onClick={() => handleAddSet(exerciseId)}
-            className="flex-1 h-10 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] active:scale-[0.99] text-xs font-semibold text-zinc-200 hover:text-sky-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
+            className="flex-1 h-10 rounded-2xl bg-slate-900/[0.045] hover:bg-slate-900/[0.09] dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-900/[0.07] dark:border-white/[0.07] active:scale-[0.99] text-xs font-semibold text-slate-700 hover:text-sky-700 dark:text-zinc-200 dark:hover:text-sky-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>加一组</span>
@@ -1238,7 +1266,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     exSets[exSets.length - 1];
                   if (target) setFocusedSetId(target.id);
                 }}
-                className="h-10 px-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.06] text-[11px] font-medium text-zinc-400 hover:text-zinc-200 flex items-center gap-1 transition cursor-pointer"
+                className="h-10 px-3.5 rounded-2xl bg-slate-900/[0.035] hover:bg-slate-900/[0.08] dark:bg-white/[0.04] dark:hover:bg-white/[0.09] border border-slate-900/[0.06] dark:border-white/[0.06] text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 flex items-center gap-1 transition cursor-pointer"
                 title="展开快捷微调与删组"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1250,29 +1278,19 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
     );
   };
 
-  const filteredExercises = allExercises.filter((ex) => {
-    const matchMuscle =
-      pickerMuscle === 'all' || ex.primaryMuscle === pickerMuscle;
-    const matchQuery =
-      !pickerSearch.trim() ||
-      ex.name.toLowerCase().includes(pickerSearch.trim().toLowerCase());
-    return matchMuscle && matchQuery;
-  });
-
   return (
     <div className="space-y-4">
       {/* Compact Sticky Liquid Glass Session HUD */}
       <div className="sticky top-sticky-header z-20 -mx-3 px-3 sm:mx-0 sm:px-0 py-1.5 sm:py-0">
         <GlassCard
-          live
-          blur={8}
-          tint={0.68}
-          className="rounded-[24px] border border-white/[0.14] overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.5)]"
+          blur={12}
+          tint={0.32}
+          className="rounded-[24px] border border-white/60 dark:border-white/[0.14] overflow-hidden shadow-[0_14px_40px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.5)]"
         >
           {/* Thin Session Progress Bar */}
-          <div className="h-[3px] w-full bg-white/[0.07]">
+          <div className="h-[3px] w-full bg-slate-900/[0.07] dark:bg-white/[0.07]">
             <div
-              className="h-full bg-gradient-to-r from-sky-400 via-indigo-400 to-violet-400 transition-all duration-300"
+              className="h-full bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 dark:from-sky-400 dark:via-indigo-400 dark:to-violet-400 transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -1281,30 +1299,30 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
             {/* Title + Compact Live Metrics */}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-[14px] font-bold text-white truncate">
+                <h2 className="text-[14px] font-bold text-slate-900 dark:text-white truncate">
                   {currentSession.name}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setDiscardOpen(true)}
-                  className="p-1 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
+                  className="p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-500/12 dark:text-zinc-500 dark:hover:text-rose-400 dark:hover:bg-rose-500/15 transition cursor-pointer shrink-0"
                   title="放弃本次训练"
                   aria-label="放弃本次训练"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex items-center gap-3 text-[11px] font-medium text-zinc-300 tabular-nums mt-0.5">
+              <div className="flex items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-zinc-300 tabular-nums mt-0.5">
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-sky-400" />
-                  {formatDuration(elapsedSec)}
+                  <Clock className="w-3 h-3 text-sky-600 dark:text-sky-400" />
+                  <ElapsedClock startTime={currentSession.startTime} />
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Layers className="w-3 h-3 text-violet-400" />
+                  <Layers className="w-3 h-3 text-violet-600 dark:text-violet-400" />
                   {completedCount}/{totalSetsCount} 组
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Flame className="w-3 h-3 text-amber-400" />
+                  <Flame className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                   {totalVolKg} kg
                 </span>
               </div>
@@ -1325,7 +1343,15 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 material="tinted"
                 className="bg-sky-500 text-white"
                 icon={<CheckCircle2 />}
-                onClick={() => setFinishOpen(true)}
+                onClick={() => {
+                  setFinishElapsedSec(
+                    Math.max(
+                      0,
+                      Math.floor((Date.now() - currentSession.startTime) / 1000)
+                    )
+                  );
+                  setFinishOpen(true);
+                }}
               >
                 结课
               </GlassButton>
@@ -1333,14 +1359,12 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
           </div>
 
           {/* Mobile Horizontal Quick-Jump Exercise Pill Rail */}
-          {currentSession.exerciseOrder.length > 1 && (
-            <div className="md:hidden px-3.5 pb-2.5 pt-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-white/[0.06]">
+          {!isDesktop && currentSession.exerciseOrder.length > 1 && (
+            <div className="px-3.5 pb-2.5 pt-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-slate-900/[0.06] dark:border-white/[0.06]">
               {currentSession.exerciseOrder.map((exId, idx) => {
                 const ex = exerciseMap.get(exId);
                 if (!ex) return null;
-                const setsForEx = sessionSets.filter(
-                  (s) => s.exerciseId === exId
-                );
+                const setsForEx = setsByExerciseMap.get(exId) || [];
                 const doneCnt = setsForEx.filter((s) => s.isCompleted).length;
                 const exDone =
                   setsForEx.length > 0 && doneCnt === setsForEx.length;
@@ -1351,8 +1375,8 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                     onClick={() => scrollToExercise(exId)}
                     className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 border active:scale-95 transition cursor-pointer ${
                       exDone
-                        ? 'bg-sky-400/18 border-sky-400/35 text-sky-200'
-                        : 'bg-white/[0.06] border-white/[0.09] text-zinc-200'
+                        ? 'bg-sky-500/15 dark:bg-sky-400/18 border-sky-500/35 dark:border-sky-400/35 text-sky-700 dark:text-sky-200'
+                        : 'bg-white/55 dark:bg-white/[0.06] border-slate-900/[0.08] dark:border-white/[0.09] text-slate-700 dark:text-zinc-200'
                     }`}
                   >
                     <span className="truncate max-w-[96px]">
@@ -1372,10 +1396,10 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
       {/* Empty Exercise Prompt */}
       {currentSession.exerciseOrder.length === 0 ? (
         <div className="rounded-[26px] glass-panel border-dashed p-10 text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-white/[0.06] text-zinc-300 flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-600 dark:text-zinc-300 flex items-center justify-center mx-auto">
             <Dumbbell className="w-6 h-6" />
           </div>
-          <div className="text-sm font-semibold text-zinc-200">
+          <div className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
             尚未添加训练动作
           </div>
           <div className="flex justify-center">
@@ -1390,69 +1414,63 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
             </GlassButton>
           </div>
         </div>
+      ) : !isDesktop ? (
+        /* Mobile Vertical Stack */
+        <div className="space-y-3.5">
+          {currentSession.exerciseOrder.map((exId) => renderExerciseCard(exId))}
+        </div>
       ) : (
-        <>
-          {/* Mobile Vertical Stack */}
-          <div className="md:hidden space-y-3.5">
-            {currentSession.exerciseOrder.map((exId) =>
-              renderExerciseCard(exId)
-            )}
-          </div>
-
-          {/* iPad / Desktop Master-Detail Split Layout */}
-          <div className="hidden md:grid md:grid-cols-12 gap-5 items-start">
-            <aside className="col-span-4 rounded-[26px] glass-panel p-3.5 space-y-1 sticky top-40">
-              <div className="text-[11px] font-semibold text-zinc-400 px-2.5 py-1.5 flex items-center justify-between">
-                <span>本场训练动作</span>
-                <span className="tabular-nums">
-                  {currentSession.exerciseOrder.length} 项
-                </span>
-              </div>
-              {currentSession.exerciseOrder.map((exId, idx) => {
-                const ex = exerciseMap.get(exId);
-                if (!ex) return null;
-                const setsForEx = sessionSets.filter(
-                  (s) => s.exerciseId === exId
-                );
-                const doneCnt = setsForEx.filter((s) => s.isCompleted).length;
-                const exDone =
-                  setsForEx.length > 0 && doneCnt === setsForEx.length;
-                const isSelected = selectedExerciseId === exId;
-                return (
-                  <button
-                    key={exId}
-                    type="button"
-                    onClick={() => setSelectedExerciseId(exId)}
-                    className={`touch-target w-full px-3 py-2.5 rounded-2xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-sky-500/18 text-sky-200 border border-sky-400/35 font-bold'
-                        : 'text-zinc-300 hover:bg-white/[0.06] border border-transparent'
+        /* iPad / Desktop Master-Detail Split Layout */
+        <div className="grid grid-cols-12 gap-5 items-start">
+          <aside className="col-span-4 rounded-[26px] glass-panel p-3.5 space-y-1 sticky top-40">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 px-2.5 py-1.5 flex items-center justify-between">
+              <span>本场训练动作</span>
+              <span className="tabular-nums">
+                {currentSession.exerciseOrder.length} 项
+              </span>
+            </div>
+            {currentSession.exerciseOrder.map((exId, idx) => {
+              const ex = exerciseMap.get(exId);
+              if (!ex) return null;
+              const setsForEx = setsByExerciseMap.get(exId) || [];
+              const doneCnt = setsForEx.filter((s) => s.isCompleted).length;
+              const exDone =
+                setsForEx.length > 0 && doneCnt === setsForEx.length;
+              const isSelected = selectedExerciseId === exId;
+              return (
+                <button
+                  key={exId}
+                  type="button"
+                  onClick={() => setSelectedExerciseId(exId)}
+                  className={`touch-target w-full px-3 py-2.5 rounded-2xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-sky-500/15 dark:bg-sky-500/18 text-sky-700 dark:text-sky-200 border border-sky-500/35 dark:border-sky-400/35 font-bold'
+                      : 'text-slate-700 hover:bg-slate-900/[0.05] dark:text-zinc-300 dark:hover:bg-white/[0.06] border border-transparent'
+                  }`}
+                >
+                  <span className="text-xs truncate">
+                    {idx + 1}. {ex.name}
+                  </span>
+                  <span
+                    className={`text-[11px] tabular-nums shrink-0 px-1.5 py-0.5 rounded-md ${
+                      exDone
+                        ? 'bg-sky-500/15 dark:bg-sky-400/20 text-sky-700 dark:text-sky-200 font-semibold'
+                        : 'text-slate-500 dark:text-zinc-500'
                     }`}
                   >
-                    <span className="text-xs truncate">
-                      {idx + 1}. {ex.name}
-                    </span>
-                    <span
-                      className={`text-[11px] tabular-nums shrink-0 px-1.5 py-0.5 rounded-md ${
-                        exDone
-                          ? 'bg-sky-400/20 text-sky-200 font-semibold'
-                          : 'text-zinc-500'
-                      }`}
-                    >
-                      {doneCnt}/{setsForEx.length}
-                    </span>
-                  </button>
-                );
-              })}
-            </aside>
+                    {doneCnt}/{setsForEx.length}
+                  </span>
+                </button>
+              );
+            })}
+          </aside>
 
-            <section className="col-span-8">
-              {selectedExerciseId
-                ? renderExerciseCard(selectedExerciseId)
-                : renderExerciseCard(currentSession.exerciseOrder[0])}
-            </section>
-          </div>
-        </>
+          <section className="col-span-8">
+            {selectedExerciseId
+              ? renderExerciseCard(selectedExerciseId)
+              : renderExerciseCard(currentSession.exerciseOrder[0])}
+          </section>
+        </div>
       )}
 
       {/* Liquid Glass Dialog 1: Exercise Picker */}
@@ -1465,13 +1483,13 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
 
           <div className="space-y-2.5 text-left">
             <div className="relative">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3.5 top-3 pointer-events-none" />
               <input
                 type="text"
                 value={pickerSearch}
                 onChange={(e) => setPickerSearch(e.target.value)}
                 placeholder="搜索动作名称..."
-                className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-white/[0.07] border border-white/[0.12] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
+                className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-white/70 dark:bg-white/[0.07] border border-slate-900/[0.1] dark:border-white/[0.12] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500/70 dark:focus:border-sky-400/70"
               />
             </div>
 
@@ -1486,7 +1504,7 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
                     pickerMuscle === m
                       ? 'bg-sky-500 text-white'
-                      : 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]'
+                      : 'bg-slate-900/[0.06] text-slate-600 hover:bg-slate-900/[0.12] dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:bg-white/[0.12]'
                   }`}
                 >
                   {m === 'all' ? '全部' : MUSCLE_LABELS[m]}
@@ -1495,22 +1513,22 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 max-h-[45dvh] overflow-y-auto divide-y divide-white/[0.06] text-left">
+          <div className="min-h-0 flex-1 max-h-[45dvh] overflow-y-auto divide-y divide-slate-900/[0.06] dark:divide-white/[0.06] text-left">
             {filteredExercises.map((ex) => (
               <button
                 key={ex.id}
                 type="button"
                 onClick={() => handleAddExerciseToSession(ex)}
-                className="w-full py-3 px-2.5 text-left hover:bg-white/[0.06] flex items-center justify-between rounded-xl transition cursor-pointer"
+                className="w-full py-3 px-2.5 text-left hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] flex items-center justify-between rounded-xl transition cursor-pointer"
               >
                 <div>
-                  <div className="text-sm font-semibold text-white">{ex.name}</div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{ex.name}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
                     {MUSCLE_LABELS[ex.primaryMuscle]} ·{' '}
                     {EQUIPMENT_LABELS[ex.equipment]}
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-sky-400/15 border border-sky-400/30 text-sky-300 text-xs font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-sky-500/12 dark:bg-sky-400/15 border border-sky-500/25 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 text-xs font-bold">
                   + 添加
                 </span>
               </button>
@@ -1532,44 +1550,44 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
           </GlassDialogDescription>
 
           <div className="space-y-3.5 text-left">
-            <div className="grid grid-cols-3 gap-2 text-center bg-white/[0.05] p-3.5 rounded-2xl border border-white/[0.09]">
+            <div className="grid grid-cols-3 gap-2 text-center bg-slate-900/[0.045] dark:bg-white/[0.05] p-3.5 rounded-2xl border border-slate-900/[0.08] dark:border-white/[0.09]">
               <div>
-                <div className="text-[11px] text-zinc-400">总用时</div>
-                <div className="text-[15px] font-bold text-white tabular-nums mt-0.5">
-                  {formatDuration(elapsedSec)}
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">总用时</div>
+                <div className="text-[15px] font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                  {formatDuration(finishElapsedSec)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-zinc-400">完成组数</div>
-                <div className="text-[15px] font-bold text-sky-300 tabular-nums mt-0.5">
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">完成组数</div>
+                <div className="text-[15px] font-bold text-sky-600 dark:text-sky-300 tabular-nums mt-0.5">
                   {completedCount} 组
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-zinc-400">总容量</div>
-                <div className="text-[15px] font-bold text-white tabular-nums mt-0.5">
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">总容量</div>
+                <div className="text-[15px] font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
                   {totalVolKg} kg
                 </div>
               </div>
             </div>
 
             {routineHasChanged && associatedRoutine && (
-              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-sky-400/10 border border-sky-400/25 cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-sky-500/10 border border-sky-500/25 dark:border-sky-400/25 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={syncBackToRoutine}
                   onChange={(e) => setSyncBackToRoutine(e.target.checked)}
                   className="mt-0.5 rounded"
                 />
-                <span className="text-xs text-sky-100 leading-relaxed">
+                <span className="text-xs text-sky-900 dark:text-sky-100 leading-relaxed">
                   将本次训练的动作顺序与组数变更同步更新回计划模板
-                  <strong className="text-white">「{associatedRoutine.name}」</strong>
+                  <strong className="text-slate-900 dark:text-white">「{associatedRoutine.name}」</strong>
                 </span>
               </label>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
                 训练感悟总结（可选）
               </label>
               <textarea
@@ -1577,21 +1595,25 @@ export const ActiveWorkoutTab: React.FC<ActiveWorkoutTabProps> = ({
                 value={feelingInput}
                 onChange={(e) => setFeelingInput(e.target.value)}
                 placeholder="例如：器械宽距高位下拉变轻松了呢！"
-                className="w-full rounded-2xl bg-white/[0.06] border border-white/[0.1] p-3 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/70"
+                className="w-full rounded-2xl bg-white/70 dark:bg-white/[0.06] border border-slate-900/[0.1] dark:border-white/[0.1] p-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500/70 dark:focus:border-sky-400/70"
               />
             </div>
 
-            <div className="pt-1">
-              <GlassSlideToConfirm
-                size="sm"
-                pendingLabel="正在保存"
-                successLabel="已保存"
-                fillClassName="bg-sky-500/35"
-                onConfirm={handleFinishWorkout}
-              >
-                滑动完成今日训练
-              </GlassSlideToConfirm>
-            </div>
+            {finishOpen && (
+              <div className="pt-1">
+                <Suspense fallback={<div className="h-10 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] animate-pulse" />}>
+                  <GlassSlideToConfirm
+                    size="sm"
+                    pendingLabel="正在保存"
+                    successLabel="已保存"
+                    fillClassName="bg-sky-500/35"
+                    onConfirm={handleFinishWorkout}
+                  >
+                    滑动完成今日训练
+                  </GlassSlideToConfirm>
+                </Suspense>
+              </div>
+            )}
           </div>
 
           <GlassDialogFooter>

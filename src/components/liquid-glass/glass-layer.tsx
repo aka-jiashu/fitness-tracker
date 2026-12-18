@@ -509,7 +509,7 @@ export function GlassStyles() {
 export function GlassLayer({
   material = 'clear',
   droplet = 'none',
-  tint = 0.6,
+  tint = 0.28,
   blur = 0,
   backdrop,
   live = false,

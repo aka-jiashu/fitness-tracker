@@ -92,10 +92,10 @@ const DIM = 0.3
  * and is a little heavier at the rim, a bend that stays close to the edge, and a 0.3 px line:
  * black at 8% on light glass, white at 79% on dark.
  */
-const TINT = 0.6
-const BLUR = 10.25
+const TINT = 0.3
+const BLUR = 14
 const PANE: GlassOptics = { borderColor: '#000000', borderAlpha: 0.08, borderWidth: 0.3, frostMix: 0.89, frostEdge: 1.15, bendDepth: 0.7, bendCurve: 12 }
-const PANE_DARK = { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: 0.79 }
+const PANE_DARK = { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: 0.55 }
 /**
  * The pane's way in and out. It only fades and grows about its own middle, so the page the glass
  * pictured behind it is the page behind it at every size. In: up from 92% on a spring

@@ -10,12 +10,10 @@ import {
   WeightUnit,
 } from '../types/fitness';
 import {
-  INITIAL_EXERCISES,
-  INITIAL_ROUTINES,
-  SAMPLE_WORKOUT_SESSIONS,
-  SAMPLE_WORKOUT_SETS,
-} from './seedData';
-import { convertWeight, estimate1RMKg, toKg } from '../utils/fitnessUtils';
+  convertWeight,
+  estimate1RMKg,
+  toKg,
+} from '../utils/fitnessUtils';
 
 export class FitnessDatabase extends Dexie {
   exercises!: Table<Exercise, string>;
@@ -42,6 +40,20 @@ const SEED_VERSION_KEY = 'fitness_tracker_seed_v3_clean_default';
 let seedPromise: Promise<void> | null = null;
 
 /**
+ * 同步判断本地是否已完成当前版本的基础数据初始化，避免老用户冷启动全屏阻塞
+ */
+export function isDatabaseLikelySeeded(): boolean {
+  try {
+    return (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(SEED_VERSION_KEY) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 初始化预置动作字典与 4 套分部位训练计划（默认不再加载历史训练记录与体重数据）
  */
 export async function ensureDatabaseSeeded(): Promise<void> {
@@ -53,6 +65,10 @@ export async function ensureDatabaseSeeded(): Promise<void> {
     const count = await db.exercises.count();
 
     if (count === 0 || !isV3Seeded) {
+      const { INITIAL_EXERCISES, INITIAL_ROUTINES } = await import(
+        './initialSeed'
+      );
+
       await db.transaction(
         'rw',
         [
@@ -457,20 +473,27 @@ export async function importSampleWorkoutData(): Promise<{
   importedSessions: number;
   importedSets: number;
 }> {
+  const [{ INITIAL_EXERCISES, INITIAL_ROUTINES }, { buildSampleWorkoutData }] =
+    await Promise.all([
+      import('./initialSeed'),
+      import('./sampleHistoryData'),
+    ]);
+  const { sessions, sets } = buildSampleWorkoutData();
+
   await db.transaction(
     'rw',
     [db.exercises, db.routines, db.workoutSessions, db.workoutSets],
     async () => {
       await db.exercises.bulkPut(INITIAL_EXERCISES);
       await db.routines.bulkPut(INITIAL_ROUTINES);
-      await db.workoutSessions.bulkPut(SAMPLE_WORKOUT_SESSIONS);
-      await db.workoutSets.bulkPut(SAMPLE_WORKOUT_SETS);
+      await db.workoutSessions.bulkPut(sessions);
+      await db.workoutSets.bulkPut(sets);
     }
   );
 
   return {
-    importedSessions: SAMPLE_WORKOUT_SESSIONS.length,
-    importedSets: SAMPLE_WORKOUT_SETS.length,
+    importedSessions: sessions.length,
+    importedSets: sets.length,
   };
 }
 
@@ -478,6 +501,8 @@ export async function importSampleWorkoutData(): Promise<{
  * 重置为出厂初始状态（仅保留 4 套分部位训练计划与基础动作字典，清空所有训练记录与体重数据）
  */
 export async function resetToFactoryDefaults(): Promise<void> {
+  const { INITIAL_EXERCISES, INITIAL_ROUTINES } = await import('./initialSeed');
+
   await db.transaction(
     'rw',
     [

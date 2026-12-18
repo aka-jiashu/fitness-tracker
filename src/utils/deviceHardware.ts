@@ -1,5 +1,3 @@
-import confetti from 'canvas-confetti';
-
 let wakeLockSentinel: WakeLockSentinel | null = null;
 
 /**
@@ -97,23 +95,25 @@ export function playSetCheckSound(): void {
  * 触发破纪录 PR 或训练结课的礼花彩带动效
  */
 export function triggerCelebrationConfetti(isBigWorkoutFinish = false): void {
-  try {
-    if (isBigWorkoutFinish) {
-      confetti({
-        particleCount: 90,
-        spread: 80,
-        origin: { y: 0.6 },
-        colors: ['#10b981', '#06b6d4', '#f59e0b', '#34d399'],
-      });
-    } else {
-      confetti({
-        particleCount: 40,
-        spread: 55,
-        origin: { y: 0.7 },
-        colors: ['#fbbf24', '#10b981', '#38bdf8'],
-      });
-    }
-  } catch {
-    // ignore confetti error in headless environments
-  }
+  import('canvas-confetti')
+    .then(({ default: confetti }) => {
+      if (isBigWorkoutFinish) {
+        confetti({
+          particleCount: 90,
+          spread: 80,
+          origin: { y: 0.6 },
+          colors: ['#10b981', '#06b6d4', '#f59e0b', '#34d399'],
+        });
+      } else {
+        confetti({
+          particleCount: 40,
+          spread: 55,
+          origin: { y: 0.7 },
+          colors: ['#fbbf24', '#10b981', '#38bdf8'],
+        });
+      }
+    })
+    .catch(() => {
+      // ignore confetti error in headless environments
+    });
 }
